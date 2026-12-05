@@ -234,6 +234,27 @@ test('unconfirmed references are recorded once within the citation budget', asyn
   assert.deepEqual(store.listJobs(), []);
 });
 
+test('cited ITU metadata and both authority catalogues get a turn with one shared scouting request', async (t) => {
+  const store = await openTestStore(t);
+  store.upsertCandidate(nrOverview);
+  const citations = [
+    { authority: 'ITU-R', code: 'M.9999' },
+    { authority: 'ITU-R', code: 'M.2150-3' },
+  ];
+  for (let round = 0; round < 12; round += 1) {
+    const result = await collectEditions({
+      store, fetchPage: fixtureFetch, citations, enabledTracks: phaseOne, now: 1000 + round,
+      budget: { ...instantBudget, maxRequests: 3 },
+    });
+    assert.ok(result.requests <= 3);
+  }
+  assert.match(store.getCandidate('itu-r-m2150')?.title ?? '', /IMT-2020/);
+  assert.equal(store.getCandidate('itu-r-m2150').status, 'candidate');
+  assert.equal(store.getCandidate('tr-38-960')?.track, '6g');
+  assert.equal(store.getCandidate('tr-22-870')?.track, '6g');
+  assert.equal(store.getCandidate('itu-r-m2576')?.track, '6g');
+});
+
 test('legacy titles remain tracked after phase-one admission is disabled', async (t) => {
   const store = await openTestStore(t);
   store.importLegacy();
@@ -341,10 +362,51 @@ test('first acquisition takes the newest official date before the status-aware d
     store, now, fetchPage, enabledTracks: phaseOne, budget: { ...instantBudget, maxRequests: 2 },
     adapters: { 'ITU-R': { ...ituAdapter, discover: async () => [] } },
   });
-  const first = await collect(1000);
-  assert.deepEqual(first.jobs.map(({ edition }) => edition.editionKey), [later]);
-  const second = await collect(1001);
-  assert.deepEqual(second.jobs.map(({ edition }) => edition.editionKey), [current]);
+  assert.deepEqual((await collect(1000)).jobs, []);
+  const firstComplete = await collect(1001);
+  assert.deepEqual(firstComplete.jobs.map(({ edition }) => edition.editionKey), [later]);
+  assert.deepEqual((await collect(1002)).jobs, []);
+  const secondComplete = await collect(1003);
+  assert.deepEqual(secondComplete.jobs.map(({ edition }) => edition.editionKey), [current]);
+});
+
+test('capped ITU sweeps queue the same current edition as a complete uncapped listing', async (t) => {
+  const cappedStore = await openTestStore(t);
+  const uncappedStore = await openTestStore(t);
+  const current = 'R-REC-M.2150-3-202602-I';
+  const candidate = {
+    documentId: 'itu-r-m2150', authority: 'ITU-R', code: 'ITU-R M.2150',
+    sourceUrl: legacyRecommendation, documentType: 'recommendation',
+    track: 'legacy', status: 'admitted', reason: 'Existing catalog',
+  };
+  const listing = `
+    <tr><td><a href="/rec/${current}/en">M.2150-3 (02/2026)</a></td><td>In force</td></tr>
+    <tr><td><a href="/rec/R-REC-M.2150-2-202312-I/en">M.2150-2 (12/2023)</a></td><td>Superseded</td></tr>
+    <tr><td><a href="/rec/R-REC-M.2150-1-202202-I/en">M.2150-1 (02/2022)</a></td><td>Superseded</td></tr>`;
+  let withdrawn = false;
+  const fetchPage = async (url) => {
+    if (url === legacyRecommendation) return new Response(withdrawn ? listing.replace('In force', 'Withdrawn') : listing);
+    const product = new URL(url).pathname.split('/')[2];
+    return new Response(`<a href="/dms_pubrec/itu-r/rec/m/${product}!!PDF-E.pdf">PDF</a>`);
+  };
+  const collect = (store, now, maxRequests) => collectEditions({
+    store, now, fetchPage, enabledTracks: phaseOne, budget: { ...instantBudget, maxRequests },
+    adapters: { 'ITU-R': { ...ituAdapter, discover: async () => [] } },
+  });
+
+  cappedStore.upsertCandidate(candidate);
+  uncappedStore.upsertCandidate(candidate);
+  for (let round = 0; round < 9; round += 1) {
+    await collect(cappedStore, 1000 + round, 2);
+    await collect(uncappedStore, 1000 + round, 20);
+  }
+  const acquiredKeys = (store) => store.listJobs().map(({ edition }) => edition.editionKey).sort();
+  assert.deepEqual(acquiredKeys(uncappedStore), [current]);
+  assert.deepEqual(acquiredKeys(cappedStore), acquiredKeys(uncappedStore));
+  withdrawn = true;
+  const partial = await collect(cappedStore, 1009, 2);
+  assert.deepEqual(partial.jobs, []);
+  assert.equal(cappedStore.getEdition(candidate.documentId, current).officialStatus, 'withdrawn');
 });
 
 test('collection retains partial editions and rotates past an expensive source across runs', async (t) => {
@@ -367,12 +429,14 @@ test('collection retains partial editions and rotates past an expensive source a
     },
   });
   const first = await collect(1000);
-  assert.deepEqual(first.jobs.map(({ edition }) => edition.documentId), ['itu-r-m2576']);
+  assert.deepEqual(first.jobs, []);
   assert.equal(first.requests, 2);
   assert.equal(store.getCandidate('itu-r-m2576').lastDiscoveryAt, 1000);
   const second = await collect(1001);
   assert.deepEqual(second.jobs.map(({ edition }) => edition.documentId), ['ts-38-300']);
   assert.equal(second.requests, 2);
+  const completed = await collect(1002);
+  assert.deepEqual(completed.jobs.map(({ edition }) => edition.documentId), ['itu-r-m2576']);
 });
 
 test('collection rotates when the first document exhausts its request budget before yielding an edition', async (t) => {

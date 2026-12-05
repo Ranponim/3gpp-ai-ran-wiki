@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { compareDefaultEditions, compareEditions, documentIdFor } from '../identity.mjs';
 import { cells, links, officialUrl, readMarkup, rows, sourceError, textContent, withRequester } from './http.mjs';
 
@@ -164,7 +165,7 @@ async function readEdition(candidate, selector, options) {
     downloadUrl: previous.downloadUrl, format: previous.format, language: previous.language,
   };
   return {
-    ...candidate, title: page ? titleFrom(page, fallbackTitle) : fallbackTitle, editionKey: selector.productId,
+    title: page ? titleFrom(page, fallbackTitle) : fallbackTitle, editionKey: selector.productId,
     releaseKey: editionDate, editionDate, editionUrl: selector.url, version: selector.version, officialStatus,
     availableFormats: formats, sourceAvailable: Boolean(preferred), ...source,
   };
@@ -192,23 +193,29 @@ export async function listEditions(candidate, options = {}) {
     return [];
   }
   const ordered = orderedSelectors(landing, candidate, transport);
+  const declarations = ordered.map(({ productId, url, version, editionDate, officialStatus, title }) =>
+    [productId, url, version, editionDate, officialStatus, title]).sort(([left], [right]) => left.localeCompare(right));
+  const fingerprint = createHash('sha256').update(JSON.stringify(declarations)).digest('hex');
+  const checkpoint = transport.continuation?.fingerprint === fingerprint ? transport.continuation : null;
   const byId = new Map(ordered.map((selector) => [selector.productId, selector]));
-  const remaining = (transport.continuation ?? []).map((id) => byId.get(id)).filter(Boolean);
-  const selectors = remaining.length ? remaining : ordered;
-  const editions = [];
+  const remaining = checkpoint?.remaining?.map((id) => byId.get(id)).filter(Boolean);
+  const selectors = remaining?.length ? remaining : ordered;
+  const reviewed = remaining?.length ? checkpoint.reviewed ?? [] : [];
+  const observed = [];
   let continuation = null;
   for (let index = 0; index < selectors.length; index += 1) {
     const selector = selectors[index];
     const before = transport.requester.requests;
     try {
       const edition = await readEdition(candidate, selector, transport);
-      if (edition) editions.push(edition);
+      if (edition) observed.push(edition);
     } catch (error) {
       if (error.code !== 'REQUEST_BUDGET') throw error;
-      continuation = selectors.slice(index + 1).map(({ productId }) => productId);
-      if (transport.requester.requests > before) continuation.push(selector.productId);
-      else continuation.unshift(selector.productId);
-      if (editions.length === 0) {
+      const pending = selectors.slice(index + 1).map(({ productId }) => productId);
+      if (transport.requester.requests > before) pending.push(selector.productId);
+      else pending.unshift(selector.productId);
+      continuation = { fingerprint, remaining: pending, reviewed: [...reviewed, ...observed] };
+      if (observed.length === 0) {
         transport.onContinuation?.(continuation);
         throw error;
       }
@@ -217,7 +224,9 @@ export async function listEditions(candidate, options = {}) {
     }
   }
   transport.onContinuation?.(continuation);
-  return editions.sort((left, right) => compareDefaultEditions(right, left));
+  const editions = continuation ? observed : [...reviewed, ...observed];
+  return editions.map((edition) => ({ ...candidate, ...edition }))
+    .sort((left, right) => compareDefaultEditions(right, left));
 }
 
 export async function resolveCitation({ authority, code }, options = {}) {

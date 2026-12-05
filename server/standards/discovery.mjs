@@ -158,62 +158,93 @@ export async function collectEditions({
       catalogues.push({ authority, adapter, track, key: JSON.stringify([authority, track]) });
     }
   }
+  const references = new Map();
+  for (const citation of maxCitations > 0 ? citations : []) {
+    const authority = authorityFor(citation.authority, citation.code);
+    const documentId = canonicalDocumentId(authority, citation.code);
+    if (documentId && !references.has(documentId)) {
+      references.set(documentId, { citation, authority, documentId });
+    }
+  }
+  const distinctCitations = [...references.values()];
+  const canResolve = ({ authority, documentId }) => known.get(documentId)?.status !== 'admitted'
+    && Boolean(adapterFor(adapters, authority)?.resolveCitation);
+  const hasCitations = distinctCitations.some(canResolve);
+  const canScout = catalogues.length > 0 || hasCitations;
   const hasTrackedDocuments = maxCandidates > 0 && [...known.values()].some(isTracked);
-  const alternate = hasTrackedDocuments && maxRequests > 0 && maxRequests <= 2 && catalogues.length > 0;
+  const alternate = hasTrackedDocuments && maxRequests > 0 && maxRequests <= 2 && canScout;
   const catalogueTurn = alternate && priorCursor.catalogueTurn;
   const reserved = hasTrackedDocuments && !catalogueTurn ? Math.max(2, Math.ceil(maxRequests / 2)) : 0;
   const catalogueRequester = requester.withLimit(Math.max(0, maxRequests - reserved));
   const catalogueOptions = { ...options, requester: catalogueRequester };
   const continuations = { ...priorCursor.continuations };
   let nextCatalogue = priorCursor.nextCatalogue;
-  const firstCatalogue = Math.max(0, catalogues.findIndex(({ key }) => key === nextCatalogue));
-  for (let offset = 0; offset < catalogues.length && !catalogueRequester.exhausted; offset += 1) {
-    const index = (firstCatalogue + offset) % catalogues.length;
-    const { authority, adapter, track, key } = catalogues[index];
-    nextCatalogue = catalogues[(index + 1) % catalogues.length].key;
-    try {
-      signal?.throwIfAborted();
-      const discovered = await adapter.discover({
-        track, ...catalogueOptions, continuation: continuations[key],
-        onContinuation: (next) => {
-          if (next == null) delete continuations[key];
-          else continuations[key] = next;
-        },
-        onError: (error) => report(authority, 'discover', error),
-      });
-      for (const candidate of discovered ?? []) admit(candidate);
-    } catch (error) {
-      report(authority, 'discover', error);
-    }
-  }
-  if (catalogues.length > 0 && maxRequests > 0) {
-    store.setDiscoveryCursor({ catalogueTurn: alternate && !catalogueTurn, nextCatalogue, continuations });
-  }
+  let nextCitation = priorCursor.nextCitation;
 
-  const seenCitations = new Set();
-  for (const citation of citations) {
-    if (seenCitations.size >= maxCitations) break;
-    const authority = authorityFor(citation.authority, citation.code);
-    const documentId = canonicalDocumentId(authority, citation.code);
-    if (!documentId || seenCitations.has(documentId)) continue;
-    seenCitations.add(documentId);
-    const previous = known.get(documentId);
-    if (previous?.status === 'admitted') continue;
-    let candidate;
-    if (!catalogueRequester.exhausted) {
+  async function scanCatalogues() {
+    const first = Math.max(0, catalogues.findIndex(({ key }) => key === nextCatalogue));
+    for (let offset = 0; offset < catalogues.length && !catalogueRequester.exhausted; offset += 1) {
+      const index = (first + offset) % catalogues.length;
+      const { authority, adapter, track, key } = catalogues[index];
+      nextCatalogue = catalogues[(index + 1) % catalogues.length].key;
       try {
-        candidate = await resolveCitation(citation, {
-          adapters, ...catalogueOptions, onError: (error) => report(authority, 'citation', error, documentId),
+        signal?.throwIfAborted();
+        const discovered = await adapter.discover({
+          track, ...catalogueOptions, continuation: continuations[key],
+          onContinuation: (next) => {
+            if (next == null) delete continuations[key];
+            else continuations[key] = next;
+          },
+          onError: (error) => report(authority, 'discover', error),
         });
+        for (const candidate of discovered ?? []) admit(candidate);
       } catch (error) {
-        report(authority, 'citation', error, documentId);
+        report(authority, 'discover', error);
       }
     }
-    if (candidate) admit(candidate);
-    else if (!previous) {
-      const placeholder = citationPlaceholder(citation, authority, documentId);
-      if (placeholder) save(placeholder);
+  }
+
+  async function scanCitations() {
+    const first = Math.max(0, distinctCitations.findIndex(({ documentId }) => documentId === nextCitation));
+    let count = 0;
+    for (let offset = 0; offset < distinctCitations.length && count < maxCitations; offset += 1) {
+      const index = (first + offset) % distinctCitations.length;
+      const reference = distinctCitations[index];
+      const { citation, authority, documentId } = reference;
+      const previous = known.get(documentId);
+      if (previous?.status === 'admitted') continue;
+      count += 1;
+      let candidate;
+      const scoutingAvailable = !catalogueRequester.exhausted;
+      if (scoutingAvailable) nextCitation = distinctCitations[(index + 1) % distinctCitations.length].documentId;
+      if (scoutingAvailable && canResolve(reference)) {
+        try {
+          candidate = await resolveCitation(citation, {
+            adapters, ...catalogueOptions, onError: (error) => report(authority, 'citation', error, documentId),
+          });
+        } catch (error) {
+          report(authority, 'citation', error, documentId);
+        }
+      }
+      if (candidate) admit(candidate);
+      else if (!previous) {
+        const placeholder = citationPlaceholder(citation, authority, documentId);
+        if (placeholder) save(placeholder);
+      }
     }
+  }
+
+  const sharedScouting = catalogues.length > 0 && hasCitations && !catalogueRequester.exhausted;
+  const citationsFirst = sharedScouting && Boolean(priorCursor.citationsFirst);
+  if (citationsFirst) await scanCitations();
+  await scanCatalogues();
+  if (!citationsFirst) await scanCitations();
+  if (canScout && maxRequests > 0) {
+    store.setDiscoveryCursor({
+      catalogueTurn: alternate && !catalogueTurn,
+      citationsFirst: sharedScouting ? !citationsFirst : priorCursor.citationsFirst,
+      nextCatalogue, nextCitation, continuations,
+    });
   }
 
   const tracked = [...known.values()].filter(isTracked)
@@ -225,14 +256,14 @@ export async function collectEditions({
     const { documentId, authority } = candidate;
     let editions;
     let officialMetadata;
-    let nextEditionSelector = editionContinuation;
+    let nextEditionContinuation = editionContinuation;
     try {
       signal?.throwIfAborted();
       editions = await adapterFor(adapters, authority).listEditions(candidate, {
         ...options,
         previousEdition: (editionKey) => store.getEdition(documentId, editionKey),
         continuation: editionContinuation,
-        onContinuation: (next) => { nextEditionSelector = next; },
+        onContinuation: (next) => { nextEditionContinuation = next; },
         onError: (error) => report(authority, 'editions', error, documentId),
         onMetadata: (metadata) => { officialMetadata = metadata; },
       });
@@ -240,7 +271,7 @@ export async function collectEditions({
       report(authority, 'editions', error, documentId);
     }
     store.upsertCandidate({
-      ...candidate, ...officialMetadata, editionContinuation: nextEditionSelector, lastDiscoveryAt: checkedAt,
+      ...candidate, ...officialMetadata, editionContinuation: nextEditionContinuation, lastDiscoveryAt: checkedAt,
     });
     if (!editions) continue;
 
@@ -251,6 +282,8 @@ export async function collectEditions({
       storedEditions.set(edition.editionKey, previous);
       store.refreshEdition(edition);
     }
+    // Refresh known metadata immediately and rank acquisitions once the selector sweep is complete.
+    if (nextEditionContinuation) continue;
     const available = editions.filter(({ sourceAvailable }) => sourceAvailable !== false);
     for (const edition of editionsToTrack(available, storedEditions.size > 0, authority)) {
       const previous = storedEditions.get(edition.editionKey);
