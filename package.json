@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "start": "node server/index.mjs",
     "seed:wiki": "node server/seed-wiki.mjs",
+    "test": "node --test server/test/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

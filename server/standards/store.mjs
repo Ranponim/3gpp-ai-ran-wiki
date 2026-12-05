@@ -1,0 +1,680 @@
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  closeSync,
+  fsyncSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { ALL_SPECS, SNAPSHOT_DATE } from '../../shared/specs-catalog.mjs';
+import {
+  compareDefaultEditions,
+  compareEditions,
+  compareReleases,
+  revisionIdFor,
+} from './identity.mjs';
+
+const schema = `
+  CREATE TABLE documents (
+    document_id TEXT PRIMARY KEY,
+    legacy_json TEXT,
+    completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1)),
+    updated_at TEXT
+  );
+
+  CREATE TABLE candidates (
+    document_id TEXT PRIMARY KEY REFERENCES documents(document_id),
+    data TEXT NOT NULL
+  );
+
+  CREATE TABLE editions (
+    document_id TEXT NOT NULL REFERENCES candidates(document_id),
+    edition_key TEXT NOT NULL,
+    data TEXT NOT NULL,
+    last_checked_at INTEGER,
+    last_result TEXT,
+    head_revision_id TEXT REFERENCES publications(revision_id),
+    PRIMARY KEY (document_id, edition_key)
+  );
+
+  CREATE TABLE jobs (
+    job_id INTEGER PRIMARY KEY,
+    document_id TEXT NOT NULL,
+    edition_key TEXT NOT NULL,
+    edition_json TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'retry', 'completed', 'failed')),
+    available_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    lease_token TEXT,
+    lease_expires_at INTEGER,
+    result TEXT,
+    failure TEXT,
+    FOREIGN KEY (document_id, edition_key) REFERENCES editions(document_id, edition_key)
+  );
+
+  CREATE UNIQUE INDEX one_open_job_per_edition ON jobs (document_id, edition_key)
+    WHERE status IN ('queued', 'running', 'retry');
+  CREATE INDEX job_lookup ON jobs (document_id, edition_key, job_id DESC);
+  CREATE INDEX ready_jobs ON jobs (status, available_at, lease_expires_at, job_id);
+
+  CREATE TABLE publications (
+    sequence INTEGER PRIMARY KEY,
+    document_id TEXT NOT NULL,
+    edition_key TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    revision_id TEXT UNIQUE NOT NULL,
+    revision_json TEXT NOT NULL,
+    data TEXT NOT NULL,
+    FOREIGN KEY (document_id, edition_key) REFERENCES editions(document_id, edition_key),
+    UNIQUE (document_id, edition_key, sha256)
+  );
+
+  CREATE INDEX publication_history ON publications (document_id, sequence DESC);
+
+  CREATE TABLE notes (
+    sequence INTEGER PRIMARY KEY,
+    document_id TEXT NOT NULL REFERENCES documents(document_id),
+    data TEXT NOT NULL
+  );
+
+  CREATE INDEX document_notes ON notes (document_id, sequence DESC);
+
+  CREATE TABLE wiki_logs (
+    sequence INTEGER PRIMARY KEY,
+    data TEXT NOT NULL
+  );
+
+  CREATE TABLE metadata (
+    key TEXT PRIMARY KEY,
+    data TEXT NOT NULL
+  );
+
+  CREATE TABLE projection (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    generation INTEGER NOT NULL DEFAULT 0,
+    projected_generation INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO projection (id) VALUES (1);
+`;
+
+const candidateFields = ['documentId', 'authority', 'code', 'sourceUrl', 'track', 'reason', 'status'];
+const editionFields = ['editionKey', 'releaseKey', 'version', 'officialStatus', 'downloadUrl', 'format', 'language'];
+const requiredEditionFields = [...candidateFields, ...editionFields];
+const encode = JSON.stringify;
+const decode = (json) => json == null ? null : JSON.parse(json);
+
+function transaction(db, action, begin = 'BEGIN IMMEDIATE') {
+  db.exec(begin);
+  try {
+    const result = action();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function migrate(db) {
+  db.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
+  transaction(db, () => {
+    const { user_version: version } = db.prepare('PRAGMA user_version').get();
+    if (version === 0) {
+      db.exec(schema);
+      db.exec('PRAGMA user_version = 1');
+    } else if (version !== 1) {
+      throw new Error(`Unsupported standards database version ${version}`);
+    }
+  });
+}
+
+function validateFields(record, fields) {
+  for (const field of fields) {
+    if (typeof record?.[field] !== 'string' || !record[field].trim()) {
+      throw new TypeError(`${field} must be a non-empty string`);
+    }
+  }
+}
+
+function milliseconds(value) {
+  const time = typeof value === 'number' ? value : new Date(value).getTime();
+  if (!Number.isSafeInteger(time) || Math.abs(time) > 8.64e15) {
+    throw new TypeError('Expected a valid timestamp');
+  }
+  return time;
+}
+
+function isoTime(value) {
+  return new Date(milliseconds(value)).toISOString();
+}
+
+function storeBlob(rawDir, sha256, bytes) {
+  const blobPath = join(rawDir, sha256);
+  const existing = statSync(blobPath, { throwIfNoEntry: false });
+  if (existing) {
+    if (!existing.isFile() || existing.size !== bytes.length) throw new Error('Stored original is damaged');
+    return blobPath;
+  }
+
+  const stagedPath = join(rawDir, `.${sha256}.${randomUUID()}.tmp`);
+  const fd = openSync(stagedPath, 'wx');
+  try {
+    try {
+      writeFileSync(fd, bytes);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+
+    try {
+      // A hard link publishes the completed file atomically without replacing another worker's blob.
+      linkSync(stagedPath, blobPath);
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+  } finally {
+    unlinkSync(stagedPath);
+  }
+  return blobPath;
+}
+
+function decodeJob(row) {
+  if (!row) return null;
+  return {
+    jobId: row.job_id,
+    status: row.status,
+    edition: decode(row.edition_json),
+    availableAt: row.available_at,
+    attempts: row.attempts,
+    leaseToken: row.lease_token,
+    leaseExpiresAt: row.lease_expires_at,
+    result: decode(row.result),
+    failure: decode(row.failure),
+  };
+}
+
+function latest(revisions, ordering) {
+  return revisions.reduce((selected, revision) => {
+    if (!selected || ordering(revision, selected) > 0) return revision;
+    return selected;
+  }, null);
+}
+
+function compareByVersion(left, right) {
+  return compareReleases(left.revision, right.revision)
+    || compareEditions(left.revision, right.revision)
+    || left.sequence - right.sequence;
+}
+
+function compareByDefault(left, right) {
+  return compareDefaultEditions(left.revision, right.revision) || left.sequence - right.sequence;
+}
+
+function baselineOf(revisions, revision) {
+  const heads = revisions.filter((record) => record.isHead);
+  const byEdition = heads.find((record) => (
+    record.revision.editionKey === revision.editionKey
+      && record.revision.revisionId !== revision.revisionId
+  ));
+  if (byEdition) return byEdition;
+
+  const previous = heads.filter((record) => {
+    const releaseOrder = compareReleases(record.revision, revision);
+    return releaseOrder < 0 || (releaseOrder === 0 && compareEditions(record.revision, revision) < 0);
+  });
+  return latest(previous, compareByVersion);
+}
+
+function fail(code, message) {
+  return Object.assign(new Error(message), { code });
+}
+
+function legacyNoteOrigin(note, actions) {
+  if (note.origin) return note.origin;
+  if (/^\[(?:에이전트 드랍 파싱:|신규 문서 생성\]|공식 3GPP 아카이브 동기화\]|공식 페이지 연결 확인\])/.test(note.content)) {
+    return 'legacy-generated';
+  }
+  if (actions?.some((action) => action === 'ingest' || action === 'official-sync') && !actions.includes('note')) {
+    return 'legacy-generated';
+  }
+  return 'legacy-user';
+}
+
+function legacyLogOrigin(log) {
+  if (log.action === 'note') return 'legacy-user';
+  if (log.action === 'ingest' || log.action === 'official-sync') return 'legacy-generated';
+  return 'legacy-editorial';
+}
+
+export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
+  if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true });
+  const blobDir = resolve(rawDir);
+  mkdirSync(blobDir, { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  try {
+    migrate(db);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+
+  const statements = {
+    createDocument: db.prepare('INSERT INTO documents (document_id) VALUES (?) ON CONFLICT DO NOTHING'),
+    updateLegacyDocument: db.prepare(
+      'UPDATE documents SET legacy_json = ?, completed = ?, updated_at = ? WHERE document_id = ?'
+    ),
+    getCandidate: db.prepare('SELECT data FROM candidates WHERE document_id = ?'),
+    saveCandidate: db.prepare(`
+      INSERT INTO candidates (document_id, data) VALUES (?, ?)
+      ON CONFLICT (document_id) DO UPDATE SET data = excluded.data
+    `),
+    saveEdition: db.prepare(`
+      INSERT INTO editions (document_id, edition_key, data) VALUES (?, ?, ?)
+      ON CONFLICT (document_id, edition_key) DO UPDATE SET data = excluded.data
+    `),
+    getEdition: db.prepare('SELECT * FROM editions WHERE document_id = ? AND edition_key = ?'),
+    checkEdition: db.prepare(`
+      UPDATE editions SET last_checked_at = ?, last_result = ?
+      WHERE document_id = ? AND edition_key = ?
+    `),
+    openJob: db.prepare(`
+      SELECT * FROM jobs WHERE document_id = ? AND edition_key = ? AND status IN ('queued', 'running', 'retry')
+    `),
+    latestJob: db.prepare('SELECT * FROM jobs WHERE document_id = ? AND edition_key = ? ORDER BY job_id DESC LIMIT 1'),
+    getJob: db.prepare('SELECT * FROM jobs WHERE job_id = ?'),
+    queueJob: db.prepare(`
+      INSERT INTO jobs (document_id, edition_key, edition_json, status, available_at)
+      VALUES (?, ?, ?, 'queued', ?) RETURNING *
+    `),
+    claimJob: db.prepare(`
+      UPDATE jobs SET status = 'running', lease_token = ?, lease_expires_at = ?, attempts = attempts + 1
+      WHERE job_id = (
+        SELECT job_id FROM jobs
+        WHERE (status IN ('queued', 'retry') AND available_at <= ?)
+           OR (status = 'running' AND lease_expires_at <= ?)
+        ORDER BY available_at, job_id LIMIT 1
+      )
+      RETURNING *
+    `),
+    finishJob: db.prepare(`
+      UPDATE jobs SET status = ?, available_at = ?, result = ?, failure = ?,
+        lease_token = NULL, lease_expires_at = NULL
+      WHERE job_id = ? AND status = 'running' AND lease_token = ? AND lease_expires_at > ?
+    `),
+    publication: db.prepare('SELECT data FROM publications WHERE document_id = ? AND revision_id = ?'),
+    revisions: db.prepare(`
+      SELECT p.sequence, p.revision_json, p.revision_id = e.head_revision_id AS is_head
+      FROM publications AS p JOIN editions AS e USING (document_id, edition_key)
+      WHERE p.document_id = ? ORDER BY p.sequence DESC
+    `),
+    allRevisions: db.prepare(`
+      SELECT p.sequence, p.revision_json, 1 AS is_head
+      FROM editions AS e JOIN publications AS p ON e.head_revision_id = p.revision_id
+    `),
+    setEditionHead: db.prepare(`
+      UPDATE editions SET head_revision_id = ?
+      WHERE document_id = ? AND edition_key = ? AND head_revision_id IS NOT ?
+    `),
+    insertPublication: db.prepare(`
+      INSERT INTO publications (document_id, edition_key, sha256, revision_id, revision_json, data)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `),
+    legacyMeta: db.prepare("SELECT data FROM metadata WHERE key = 'legacy'"),
+    saveLegacyMeta: db.prepare("INSERT INTO metadata (key, data) VALUES ('legacy', ?)"),
+    legacyDocuments: db.prepare('SELECT * FROM documents WHERE legacy_json IS NOT NULL ORDER BY rowid'),
+    readingDocument: db.prepare(`
+      SELECT * FROM documents AS d
+      WHERE d.document_id = ? AND (d.legacy_json IS NOT NULL OR EXISTS (
+        SELECT 1 FROM publications AS p WHERE p.document_id = d.document_id
+      ))
+    `),
+    notes: db.prepare('SELECT data FROM notes WHERE document_id = ? ORDER BY sequence DESC'),
+    insertNote: db.prepare('INSERT INTO notes (document_id, data) VALUES (?, ?)'),
+    updateDocumentTime: db.prepare('UPDATE documents SET updated_at = ? WHERE document_id = ?'),
+    updateReading: db.prepare('UPDATE documents SET completed = ? WHERE document_id = ? AND completed <> ?'),
+    logs: db.prepare('SELECT data FROM wiki_logs ORDER BY sequence DESC'),
+    insertLog: db.prepare('INSERT INTO wiki_logs (data) VALUES (?)'),
+    dirtyProjection: db.prepare('UPDATE projection SET generation = generation + 1 WHERE id = 1'),
+    projection: db.prepare('SELECT generation, projected_generation FROM projection WHERE id = 1'),
+    markProjected: db.prepare(`
+      UPDATE projection SET projected_generation = MAX(projected_generation, MIN(generation, ?)) WHERE id = 1
+    `),
+  };
+
+  function writeCandidate(candidate) {
+    statements.createDocument.run(candidate.documentId);
+    const previous = decode(statements.getCandidate.get(candidate.documentId)?.data);
+    const saved = { ...previous, ...candidate };
+    statements.saveCandidate.run(candidate.documentId, encode(saved));
+    return saved;
+  }
+
+  function getRevisionRows(documentId) {
+    const rows = documentId === undefined ? statements.allRevisions.all() : statements.revisions.all(documentId);
+    return rows.map((row) => ({
+      sequence: row.sequence,
+      revision: decode(row.revision_json),
+      isHead: Boolean(row.is_head),
+    }));
+  }
+
+  function setEditionHead(revision, now) {
+    const { documentId, editionKey, revisionId } = revision;
+    if (statements.setEditionHead.run(revisionId, documentId, editionKey, revisionId).changes) {
+      statements.updateDocumentTime.run(isoTime(now), documentId);
+      statements.dirtyProjection.run();
+    }
+  }
+
+  function getStoredPublication(documentId, revisionId) {
+    return decode(statements.publication.get(documentId, revisionId)?.data);
+  }
+
+  function readPublication(record) {
+    return record ? getStoredPublication(record.revision.documentId, record.revision.revisionId) : null;
+  }
+
+  function requireLease(jobId, leaseToken, now) {
+    const job = statements.getJob.get(jobId);
+    if (!leaseToken || job?.status !== 'running' || job.lease_token !== leaseToken || job.lease_expires_at <= now) {
+      throw fail('STALE_LEASE', 'The job lease has expired or changed');
+    }
+    return job;
+  }
+
+  function finishJob(job, { status, availableAt, result = null, failure = null }) {
+    const now = milliseconds(clock());
+    const updated = statements.finishJob.run(
+      status, availableAt ?? now, encode(result), encode(failure), job.job_id, job.lease_token, now
+    );
+    if (updated.changes !== 1) throw fail('STALE_LEASE', 'The job lease has expired or changed');
+    if (status === 'completed') {
+      statements.checkEdition.run(now, encode(result), job.document_id, job.edition_key);
+    }
+    return decodeJob(statements.getJob.get(job.job_id));
+  }
+
+  function readProgress(row) {
+    return {
+      id: row.document_id,
+      completed: Boolean(row.completed),
+      updatedAt: row.updated_at,
+      userNotes: statements.notes.all(row.document_id).map(({ data }) => decode(data)),
+    };
+  }
+
+  return {
+    importLegacy(state = {}) {
+      return transaction(db, () => {
+        if (statements.legacyMeta.get()) return false;
+        const { specs = [], logs = [], ...metadata } = state ?? {};
+        const legacyCatalog = new Map(ALL_SPECS.map((spec) => [spec.id, spec]));
+        const documents = new Map(legacyCatalog);
+        const actionSets = new Map();
+        for (const log of logs) {
+          const key = encode([log.specId, log.timestamp]);
+          const actions = actionSets.get(key) ?? [];
+          actions.push(log.action);
+          actionSets.set(key, actions);
+        }
+        for (const spec of specs) {
+          validateFields(spec, ['id']);
+          documents.set(spec.id, { ...documents.get(spec.id), ...spec });
+        }
+
+        for (const [id, spec] of documents) {
+          const { userNotes = [], completed = false, updatedAt = `${SNAPSHOT_DATE}T00:00:00Z`, ...content } = spec;
+          statements.createDocument.run(id);
+          statements.updateLegacyDocument.run(encode({
+            ...content,
+            origin: legacyCatalog.has(id) ? 'editorial-seed' : 'legacy-document',
+            relationshipOrigin: 'legacy-editorial',
+          }), Number(Boolean(completed)), updatedAt, id);
+
+          for (const note of [...userNotes].reverse()) {
+            const actions = actionSets.get(encode([id, note.timestamp]));
+            statements.insertNote.run(id, encode({ ...note, origin: legacyNoteOrigin(note, actions) }));
+          }
+        }
+
+        for (const log of [...logs].reverse()) {
+          statements.insertLog.run(encode({ ...log, origin: log.origin ?? legacyLogOrigin(log) }));
+        }
+        statements.saveLegacyMeta.run(encode({ snapshotDate: SNAPSHOT_DATE, ...metadata }));
+        statements.dirtyProjection.run();
+        return true;
+      });
+    },
+
+    getLegacyState() {
+      return transaction(db, () => ({
+        ...decode(statements.legacyMeta.get()?.data),
+        specs: statements.legacyDocuments.all().map((row) => ({ ...decode(row.legacy_json), ...readProgress(row) })),
+        logs: statements.logs.all().map(({ data }) => decode(data)),
+      }), 'BEGIN');
+    },
+
+    upsertCandidate(candidate) {
+      validateFields(candidate, candidateFields);
+      return transaction(db, () => writeCandidate(candidate));
+    },
+
+    listCandidates() {
+      return db.prepare('SELECT data FROM candidates ORDER BY document_id').all().map(({ data }) => decode(data));
+    },
+
+    getCandidate(documentId) {
+      return decode(statements.getCandidate.get(documentId)?.data);
+    },
+
+    enqueueEdition(edition, { recheck = false, now = clock() } = {}) {
+      validateFields(edition, requiredEditionFields);
+      return transaction(db, () => {
+        const candidate = Object.fromEntries(candidateFields.map((field) => [field, edition[field]]));
+        writeCandidate(candidate);
+        statements.saveEdition.run(edition.documentId, edition.editionKey, encode(edition));
+        const alreadyOpen = statements.openJob.get(edition.documentId, edition.editionKey);
+        if (alreadyOpen) return decodeJob(alreadyOpen);
+        const previous = statements.latestJob.get(edition.documentId, edition.editionKey);
+        if (previous && !recheck) return null;
+        return decodeJob(statements.queueJob.get(edition.documentId, edition.editionKey, encode(edition), milliseconds(now)));
+      });
+    },
+
+    getEdition(documentId, editionKey) {
+      const row = statements.getEdition.get(documentId, editionKey);
+      return row ? {
+        ...decode(row.data),
+        lastCheckedAt: row.last_checked_at,
+        lastResult: decode(row.last_result),
+      } : null;
+    },
+
+    claimJob({ now = clock(), leaseMs = 300_000 } = {}) {
+      if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) throw new TypeError('leaseMs must be a positive integer');
+      const time = milliseconds(now);
+      return decodeJob(statements.claimJob.get(randomUUID(), milliseconds(time + leaseMs), time, time));
+    },
+
+    completeJob(jobId, leaseToken, result) {
+      return transaction(db, () => {
+        const job = requireLease(jobId, leaseToken, milliseconds(clock()));
+        return finishJob(job, { status: 'completed', result });
+      });
+    },
+
+    retryJob(jobId, leaseToken, failure) {
+      return transaction(db, () => {
+        const now = milliseconds(clock());
+        const job = requireLease(jobId, leaseToken, now);
+        return finishJob(job, {
+          status: failure.terminal ? 'failed' : 'retry',
+          availableAt: milliseconds(failure.retryAt ?? now),
+          failure: failure instanceof Error ? { ...failure, message: failure.message } : failure,
+        });
+      });
+    },
+
+    listJobs() {
+      return db.prepare('SELECT * FROM jobs ORDER BY job_id').all().map(decodeJob);
+    },
+
+    storeRevision(edition, { bytes, filename, finalUrl, retrievedAt = clock() }) {
+      validateFields(edition, requiredEditionFields);
+      if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
+        throw new TypeError('An original revision requires non-empty bytes');
+      }
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      const retrieved = isoTime(retrievedAt);
+      return {
+        ...edition,
+        revisionId: revisionIdFor({ ...edition, sha256 }),
+        sha256,
+        blobPath: storeBlob(blobDir, sha256, bytes),
+        retrievedAt: retrieved,
+        filename,
+        finalUrl: finalUrl ?? edition.downloadUrl,
+      };
+    },
+
+    findBaseline(revision) {
+      return readPublication(baselineOf(getRevisionRows(revision.documentId), revision));
+    },
+
+    publish({ jobId, leaseToken, publication, result = {} }) {
+      return transaction(db, () => {
+        const now = milliseconds(clock());
+        const job = requireLease(jobId, leaseToken, now);
+        const { revision: submitted } = publication;
+        validateFields(submitted, [...requiredEditionFields, 'revisionId', 'sha256', 'blobPath', 'retrievedAt']);
+        const edition = decode(job.edition_json);
+        if (requiredEditionFields.some((field) => submitted[field] !== edition[field])) {
+          throw new TypeError('Publication revision does not match the claimed edition');
+        }
+        const { revisionId, sha256, blobPath, retrievedAt, filename, finalUrl = edition.downloadUrl } = submitted;
+        const revision = { ...edition, revisionId, sha256, blobPath, retrievedAt: isoTime(retrievedAt), filename, finalUrl };
+        if (!/^[0-9a-f]{64}$/.test(revision.sha256)
+          || revision.revisionId !== revisionIdFor(revision)
+          || revision.blobPath !== join(blobDir, revision.sha256)
+          || !statSync(revision.blobPath, { throwIfNoEntry: false })?.isFile()) {
+          throw new TypeError('Publication revision requires a stored original');
+        }
+        const existing = getStoredPublication(revision.documentId, revision.revisionId);
+        if (existing) {
+          setEditionHead(existing.revision, now);
+          finishJob(job, { status: 'completed', result: { ...result, revisionId: revision.revisionId, inserted: false } });
+          return { publication: existing, inserted: false };
+        }
+
+        if (!Array.isArray(publication.sections) || !publication.sections.length || !publication.analysis
+          || typeof publication.analysis !== 'object' || Array.isArray(publication.analysis)) {
+          throw new TypeError('Publication requires parsed sections and analysis');
+        }
+        const baseline = baselineOf(getRevisionRows(revision.documentId), revision);
+        const baselineRevisionId = baseline?.revision.revisionId ?? null;
+        if (publication.baselineRevisionId !== undefined && publication.baselineRevisionId !== baselineRevisionId) {
+          throw fail('STALE_BASELINE', 'The comparison baseline changed before publication');
+        }
+        const saved = {
+          ...publication,
+          revision,
+          baselineRevisionId,
+          diff: baseline ? publication.diff ?? null : null,
+          publishedAt: isoTime(now),
+        };
+        statements.insertPublication.run(
+          revision.documentId, revision.editionKey, revision.sha256, revision.revisionId, encode(revision), encode(saved)
+        );
+        setEditionHead(revision, now);
+        finishJob(job, { status: 'completed', result: { ...result, revisionId: revision.revisionId, inserted: true } });
+        return { publication: saved, inserted: true };
+      });
+    },
+
+    listPublications(documentId) {
+      const revisions = getRevisionRows(documentId);
+      if (documentId !== undefined) {
+        return revisions
+          .sort((left, right) => compareDefaultEditions(right.revision, left.revision)
+            || Number(right.isHead) - Number(left.isHead)
+            || right.sequence - left.sequence)
+          .map(readPublication);
+      }
+
+      const current = new Map();
+      for (const record of revisions) {
+        const id = record.revision.documentId;
+        const prior = current.get(id);
+        if (!prior || compareByDefault(record, prior) > 0) current.set(id, record);
+      }
+      return [...current.keys()].sort().map((id) => readPublication(current.get(id)));
+    },
+
+    getPublication(documentId, revisionId) {
+      if (revisionId !== undefined) return getStoredPublication(documentId, revisionId);
+      return readPublication(latest(getRevisionRows(documentId).filter((record) => record.isHead), compareByDefault));
+    },
+
+    getReadingState(documentId) {
+      return transaction(db, () => {
+        const row = statements.readingDocument.get(documentId);
+        return row ? readProgress(row) : null;
+      }, 'BEGIN');
+    },
+
+    addNote(documentId, content, { now = clock() } = {}) {
+      const text = typeof content === 'string' ? content.trim() : '';
+      if (!text) throw new TypeError('Note content is required');
+      return transaction(db, () => {
+        const row = statements.readingDocument.get(documentId);
+        if (!row) return null;
+        const timestamp = isoTime(now);
+        const candidate = decode(statements.getCandidate.get(documentId)?.data);
+        const code = candidate?.code ?? decode(row.legacy_json)?.code ?? documentId;
+        const note = { content: text, timestamp, origin: 'user' };
+        const log = {
+          id: `log-${randomUUID()}`,
+          timestamp,
+          specId: documentId,
+          action: 'note',
+          title: `${code} 학습 메모 및 위키 보강 기록`,
+          detail: text.slice(0, 140),
+          origin: 'user',
+        };
+        statements.insertNote.run(documentId, encode(note));
+        statements.insertLog.run(encode(log));
+        statements.updateDocumentTime.run(timestamp, documentId);
+        statements.dirtyProjection.run();
+        return { note, log };
+      });
+    },
+
+    setReadingState(documentId, completed) {
+      return transaction(db, () => {
+        if (!statements.readingDocument.get(documentId)) return null;
+        const value = Number(Boolean(completed));
+        if (statements.updateReading.run(value, documentId, value).changes) statements.dirtyProjection.run();
+        return { id: documentId, completed: Boolean(completed) };
+      });
+    },
+
+    getProjectionState() {
+      const { generation, projected_generation: projectedGeneration } = statements.projection.get();
+      return { generation, projectedGeneration, dirty: generation > projectedGeneration };
+    },
+
+    markProjected(generation) {
+      if (!Number.isSafeInteger(generation) || generation < 0) throw new TypeError('Invalid projection generation');
+      statements.markProjected.run(generation);
+    },
+
+    close() {
+      if (db.isOpen) db.close();
+    },
+  };
+}
