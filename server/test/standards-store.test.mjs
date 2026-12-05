@@ -32,6 +32,22 @@ function edition(version, metadata = {}) {
   };
 }
 
+function datedItuEdition(editionKey, editionDate) {
+  const sourceUrl = 'https://www.itu.int/rec/R-REC-M.2160/en';
+  return edition('1', {
+    documentId: 'itu-r-m2160',
+    authority: 'ITU-R',
+    code: 'ITU-R M.2160',
+    sourceUrl,
+    editionKey,
+    releaseKey: 'ITU-R',
+    editionDate,
+    officialStatus: 'in force',
+    downloadUrl: 'https://www.itu.int/dms_pubrec/itu-r/rec/m/' + editionKey + '.pdf',
+    format: 'pdf',
+  });
+}
+
 function workspace(t) {
   const root = mkdtempSync(join(tmpdir(), 'standards-store-'));
   let now = start;
@@ -438,18 +454,9 @@ test('keeps the latest authoritative status when identical bytes finish an older
 
 test('refreshes default ordering using the current official edition date', (t) => {
   const store = workspace(t).open();
-  const publishedEdition = (editionKey, editionDate) => edition('1', {
-    documentId: 'itu-r-m2160',
-    authority: 'ITU-R',
-    code: 'ITU-R M.2160',
-    editionKey,
-    releaseKey: 'ITU-R',
-    editionDate,
-    officialStatus: 'in force',
-  });
-  const older = publishedEdition('original', '2025-01');
+  const older = datedItuEdition('original', '2025-01');
   const { publication } = addPublication(store, older, 'original text');
-  addPublication(store, publishedEdition('amendment', '2025-02'), 'amendment text');
+  addPublication(store, datedItuEdition('amendment', '2025-02'), 'amendment text');
   const generation = store.getProjectionState().generation;
 
   assert.equal(store.enqueueEdition({ ...older, editionDate: '2025-03' }), null);
@@ -518,4 +525,52 @@ test('prefers an exact matching legacy note log over a generated text prefix', (
   assert.deepEqual(store.getReadingState(candidate.documentId).userNotes.map(({ origin }) => origin), [
     'legacy-user', 'legacy-generated',
   ]);
+});
+
+test('rechecks the baseline when a prior edition date has been corrected', (t) => {
+  const sandbox = workspace(t);
+  const store = sandbox.open();
+  const peer = sandbox.open();
+  const earlier = datedItuEdition('original', '2025-01');
+  const { publication: original } = addPublication(store, earlier, 'original text');
+  const { publication: february } = addPublication(store, datedItuEdition('amendment', '2025-02'), 'amendment text');
+  const target = datedItuEdition('next', '2025-04');
+  store.enqueueEdition(target);
+  const job = store.claimJob({ leaseMs: 1000 });
+  const revision = storeSource(store, job.edition, 'new April text');
+  const baselineBeforeCorrection = store.findBaseline(revision);
+  assert.equal(baselineBeforeCorrection.revision.revisionId, february.revision.revisionId);
+
+  peer.refreshEdition({ ...earlier, editionDate: '2025-03' });
+  const correctedBaseline = store.findBaseline(revision);
+  assert.equal(correctedBaseline.revision.revisionId, original.revision.revisionId);
+  assert.equal(correctedBaseline.revision.editionDate, '2025-01');
+  assert.throws(() => publish(store, job, revision, baselineBeforeCorrection), { code: 'STALE_BASELINE' });
+  assert.equal(store.getPublication(target.documentId, revision.revisionId), null);
+
+  const { publication: committed } = publish(store, job, revision, correctedBaseline);
+  assert.equal(committed.baselineRevisionId, original.revision.revisionId);
+});
+
+test('rechecks the baseline when the target edition date changes after acquisition', (t) => {
+  const sandbox = workspace(t);
+  const store = sandbox.open();
+  const peer = sandbox.open();
+  const { publication: february } = addPublication(store, datedItuEdition('one', '2025-02'), 'February text');
+  const { publication: march } = addPublication(store, datedItuEdition('two', '2025-03'), 'March text');
+  const target = datedItuEdition('three', '2025-04');
+  store.enqueueEdition(target);
+  const job = store.claimJob({ leaseMs: 1000 });
+  const revision = storeSource(store, job.edition, 'third retrieved text');
+  assert.equal(store.findBaseline(revision).revision.revisionId, march.revision.revisionId);
+
+  peer.refreshEdition({ ...target, editionDate: '2025-02-15' });
+  const correctedBaseline = store.findBaseline(revision);
+  assert.equal(correctedBaseline.revision.revisionId, february.revision.revisionId);
+  assert.throws(() => publish(store, job, revision, march), { code: 'STALE_BASELINE' });
+  assert.equal(store.getPublication(target.documentId, revision.revisionId), null);
+
+  const { publication: committed } = publish(store, job, revision, correctedBaseline);
+  assert.equal(committed.baselineRevisionId, february.revision.revisionId);
+  assert.equal(committed.revision.editionDate, '2025-04');
 });

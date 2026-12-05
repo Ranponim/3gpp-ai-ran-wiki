@@ -228,16 +228,14 @@ function latest(revisions, ordering) {
 }
 
 function compareByVersion(left, right) {
-  return compareReleases(left.revision, right.revision)
-    || compareEditions(left.revision, right.revision)
-    || left.sequence - right.sequence;
+  return compareReleases(left, right) || compareEditions(left, right);
 }
 
 function compareByDefault(left, right) {
   return compareDefaultEditions(left.edition, right.edition) || left.sequence - right.sequence;
 }
 
-function baselineOf(revisions, revision) {
+function baselineOf(revisions, revision, targetEdition) {
   const heads = revisions.filter((record) => record.isHead);
   const byEdition = heads.find((record) => (
     record.revision.editionKey === revision.editionKey
@@ -245,11 +243,10 @@ function baselineOf(revisions, revision) {
   ));
   if (byEdition) return byEdition;
 
-  const previous = heads.filter((record) => {
-    const releaseOrder = compareReleases(record.revision, revision);
-    return releaseOrder < 0 || (releaseOrder === 0 && compareEditions(record.revision, revision) < 0);
-  });
-  return latest(previous, compareByVersion);
+  const previous = heads.filter((record) => compareByVersion(record.edition, targetEdition) < 0);
+  return latest(previous, (left, right) => (
+    compareByVersion(left.edition, right.edition) || left.sequence - right.sequence
+  ));
 }
 
 function fail(code, message) {
@@ -411,6 +408,12 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       edition: decode(row.edition_json),
       isHead: Boolean(row.is_head),
     }));
+  }
+
+  function selectBaseline(revision) {
+    const { documentId, editionKey } = revision;
+    const targetEdition = decode(statements.getEdition.get(documentId, editionKey)?.data) ?? revision;
+    return baselineOf(getRevisionRows(documentId), revision, targetEdition);
   }
 
   function setEditionHead(revision, now) {
@@ -603,7 +606,7 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
     },
 
     findBaseline(revision) {
-      return readPublication(baselineOf(getRevisionRows(revision.documentId), revision));
+      return transaction(db, () => readPublication(selectBaseline(revision)), 'BEGIN');
     },
 
     publish({ jobId, leaseToken, publication, result = {} }) {
@@ -635,7 +638,7 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
           || typeof publication.analysis !== 'object' || Array.isArray(publication.analysis)) {
           throw new TypeError('Publication requires parsed sections and analysis');
         }
-        const baseline = baselineOf(getRevisionRows(revision.documentId), revision);
+        const baseline = selectBaseline(revision);
         const baselineRevisionId = baseline?.revision.revisionId ?? null;
         if (!Object.hasOwn(publication, 'baselineRevisionId') || publication.baselineRevisionId !== baselineRevisionId) {
           throw fail('STALE_BASELINE', 'The publication must name its current comparison baseline');
