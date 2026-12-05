@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>TR 38.843 — Document Reader · 3GPP 6G &amp; AI-RAN Research</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-variant": "#32353c",
+            "on-secondary": "#1e3053",
+            "outline-variant": "#424752",
+            "secondary-fixed-dim": "#b5c6f2",
+            "primary-fixed-dim": "#aec6ff",
+            "on-error": "#690005",
+            "on-primary-fixed-variant": "#004397",
+            "error-container": "#93000a",
+            "surface-container-high": "#272a31",
+            "tertiary-fixed-dim": "#ffb960",
+            "surface": "#101319",
+            "background": "#101319",
+            "on-tertiary-container": "#3e2400",
+            "primary-container": "#5d8ef1",
+            "on-background": "#e1e2eb",
+            "surface-tint": "#aec6ff",
+            "on-primary-container": "#00275e",
+            "on-secondary-fixed": "#061a3d",
+            "on-tertiary-fixed-variant": "#653e00",
+            "tertiary-fixed": "#ffddb8",
+            "error": "#ffb4ab",
+            "surface-container-highest": "#32353c",
+            "surface-bright": "#363940",
+            "tertiary": "#ffb960",
+            "inverse-surface": "#e1e2eb",
+            "outline": "#8d909e",
+            "secondary-fixed": "#d8e2ff",
+            "on-secondary-fixed-variant": "#35466b",
+            "secondary-container": "#35466b",
+            "surface-container": "#1d2026",
+            "secondary": "#b5c6f2",
+            "surface-container-lowest": "#0b0e14",
+            "on-primary-fixed": "#001a43",
+            "inverse-primary": "#1e5bba",
+            "on-error-container": "#ffdad6",
+            "primary-fixed": "#d8e2ff",
+            "inverse-on-surface": "#2e3037",
+            "on-primary": "#002e6b",
+            "on-surface": "#e1e2eb",
+            "primary": "#aec6ff",
+            "on-surface-variant": "#c3c6d4",
+            "on-secondary-container": "#a4b5df",
+            "tertiary-container": "#ca8103",
+            "surface-dim": "#101319",
+            "on-tertiary": "#472a00",
+            "surface-container-low": "#191c22",
+            "on-tertiary-fixed": "#2a1700"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-lg": "1.5rem",
+            "space-xl": "2rem",
+            "space-sm": "0.5rem",
+            "space-md": "1rem",
+            "margin": "1.5rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "display-lg-mobile": ["Geist"],
+            "body-sm": ["IBM Plex Sans"],
+            "headline-sm": ["Geist"],
+            "body-md": ["IBM Plex Sans"],
+            "label-md": ["JetBrains Mono"],
+            "body-lg": ["IBM Plex Sans"],
+            "display-lg": ["Geist"],
+            "label-lg": ["JetBrains Mono"],
+            "headline-md": ["Geist"],
+            "label-sm": ["JetBrains Mono"],
+            "headline-lg": ["Geist"]
+          },
+          "fontSize": {
+            "display-lg-mobile": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.025em", "fontWeight": "600" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "400" }],
+            "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      vertical-align: middle;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0e14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #32353c;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #424752;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased min-h-screen flex flex-col">
+<!-- Top Navigation Bar -->
+<header class="sticky top-0 z-50 w-full bg-surface-container-low border-b border-outline-variant">
+<div class="flex flex-wrap justify-between items-center w-full px-6 py-3 max-w-[1600px] mx-auto gap-4">
+<!-- Left: Brand & Primary Tabs -->
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-3">
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-150" id="toggle-left-rail" title="Toggle Specification Tree" type="button">
+<span class="material-symbols-outlined text-[20px]">dock_to_right</span>
+</button>
+<a class="text-headline-sm font-headline-sm font-bold tracking-tight text-on-surface flex items-center gap-2" href="#">
+<span class="w-2 h-2 rounded-full bg-primary inline-block"></span>
+<span>3GPP 6G &amp; AI-RAN Research</span>
+</a>
+</div>
+<nav class="hidden md:flex items-center gap-5 border-l border-outline-variant pl-5">
+<a class="text-label-md font-label-md text-on-surface-variant pb-1 hover:text-on-surface transition-colors duration-150" href="#">Topology &amp; Index</a>
+<a class="text-label-md font-label-md text-primary border-b-2 border-primary pb-1 font-medium transition-colors duration-150" href="#">Document Reader</a>
+<a class="text-label-md font-label-md text-on-surface-variant pb-1 hover:text-on-surface transition-colors duration-150" href="#">LLM Wiki &amp; Drop</a>
+</nav>
+</div>
+<!-- Center/Right: Breadcrumb, Quick Search, Actions -->
+<div class="flex items-center gap-3 flex-wrap">
+<!-- Breadcrumb -->
+<div class="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-container-lowest border border-outline-variant text-label-sm font-label-sm text-on-surface-variant">
+<span>3GPP AI-RAN TR</span>
+<span class="text-outline">/</span>
+<span class="text-primary font-medium">TR 38.843</span>
+</div>
+<!-- Quick Search -->
+<div class="relative">
+<span class="material-symbols-outlined text-[16px] text-outline absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+<input class="w-44 sm:w-56 pl-8 pr-3 py-1.5 rounded bg-surface-container-lowest border border-outline-variant text-body-sm font-body-sm text-on-surface placeholder-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" placeholder="Search clauses, specs..." type="text"/>
+</div>
+<!-- Official Portal & Archive ZIP -->
+<a class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-variant bg-surface-container text-label-md font-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[16px] text-primary">open_in_new</span>
+<span>3GPP Portal</span>
+</a>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-primary-container text-on-primary-container text-label-md font-label-md font-medium hover:bg-primary transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]">folder_zip</span>
+<span>Archive ZIP</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main 3-Column Workbench -->
+<div class="flex-1 w-full max-w-[1600px] mx-auto flex flex-col lg:flex-row">
+<!-- Left Specification Tree Rail -->
+<aside class="w-full lg:w-72 xl:w-80 shrink-0 bg-surface-container-low border-b lg:border-b-0 lg:border-r border-outline-variant flex flex-col" id="left-rail">
+<div class="p-4 border-b border-outline-variant">
+<div class="flex items-center justify-between mb-3">
+<span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Specification Tree</span>
+<span class="text-label-sm font-label-sm text-outline">14 Specs</span>
+</div>
+<!-- Instant Filter Chips -->
+<div class="flex flex-wrap gap-1.5" id="spec-filters">
+<button class="filter-chip px-2 py-0.5 rounded text-label-sm font-label-sm bg-primary-container text-on-primary-container font-medium transition-colors duration-150" data-filter="all" type="button">All</button>
+<button class="filter-chip px-2 py-0.5 rounded text-label-sm font-label-sm bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface transition-colors duration-150" data-filter="Rel-18" type="button">Rel-18</button>
+<button class="filter-chip px-2 py-0.5 rounded text-label-sm font-label-sm bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface transition-colors duration-150" data-filter="Rel-19" type="button">Rel-19</button>
+<button class="filter-chip px-2 py-0.5 rounded text-label-sm font-label-sm bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface transition-colors duration-150" data-filter="Rel-20" type="button">Rel-20</button>
+<button class="filter-chip px-2 py-0.5 rounded text-label-sm font-label-sm bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface transition-colors duration-150" data-filter="ITU-R" type="button">ITU-R</button>
+<button class="filter-chip px-2 py-0.5 rounded text-label-sm font-label-sm bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface transition-colors duration-150" data-filter="ITU-T" type="button">ITU-T</button>
+</div>
+</div>
+<!-- Grouped Specification List -->
+<div class="p-3 space-y-4 overflow-y-auto max-h-[420px] lg:max-h-[calc(100vh-180px)]" id="spec-list">
+<!-- Group: 3GPP RAN AI/ML Studies -->
+<div>
+<div class="px-2 mb-1.5 flex items-center justify-between">
+<span class="text-label-sm font-label-sm text-outline">3GPP RAN AI/ML</span>
+<span class="text-label-sm font-label-sm text-outline">5</span>
+</div>
+<div class="space-y-1">
+<!-- Active Item: TR 38.843 -->
+<a class="spec-item block p-2.5 rounded-lg bg-surface-container-high border border-primary/50 transition-colors duration-150" data-release="Rel-18" href="#">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="text-label-md font-label-md text-primary font-medium">TR 38.843</span>
+<span class="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary text-label-sm font-label-sm border border-primary/30">P1</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface line-clamp-2">Study on AI/ML for NR air interface</p>
+</a>
+<a class="spec-item block p-2.5 rounded-lg hover:bg-surface-container border border-transparent hover:border-outline-variant transition-colors duration-150" data-release="Rel-19" href="#">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="text-label-md font-label-md text-on-surface">TR 38.743</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant text-label-sm font-label-sm">P1</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant line-clamp-2">AI/ML for NR air interface enhancements</p>
+</a>
+<a class="spec-item block p-2.5 rounded-lg hover:bg-surface-container border border-transparent hover:border-outline-variant transition-colors duration-150" data-release="Rel-19" href="#">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="text-label-md font-label-md text-on-surface">TR 38.744</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant text-label-sm font-label-sm">P2</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant line-clamp-2">AI/ML for NG-RAN architecture &amp; interfaces</p>
+</a>
+<a class="spec-item block p-2.5 rounded-lg hover:bg-surface-container border border-transparent hover:border-outline-variant transition-colors duration-150" data-release="Rel-20" href="#">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="text-label-md font-label-md text-on-surface">TR 38.745</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant text-label-sm font-label-sm">P2</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant line-clamp-2">6G AI-native air interface &amp; sensing</p>
+</a>
+<a class="spec-item block p-2.5 rounded-lg hover:bg-surface-container border border-transparent hover:border-outline-variant transition-colors duration-150" data-release="Rel-18" href="#">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="text-label-md font-label-md text-on-surface">TR 33.877</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-highest text-outline text-label-sm font-label-sm">P3</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant line-clamp-2">Security aspects of AI/ML in 5G/6G</p>
+</a>
+</div>
+</div>
+<!-- Group: ITU-R / ITU-T Foundations -->
+<div>
+<div class="px-2 mb-1.5 flex items-center justify-between">
+<span class="text-label-sm font-label-sm text-outline">ITU-R / ITU-T</span>
+<span class="text-label-sm font-label-sm text-outline">3</span>
+</div>
+<div class="space-y-1">
+<a class="spec-item block p-2.5 rounded-lg hover:bg-surface-container border border-transparent hover:border-outline-variant transition-colors duration-150" data-release="ITU-R" href="#">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="text-label-md font-label-md text-on-surface">ITU-R M.2160</span>
+<span class="px-1.5 py-0.5 rounded bg-tertiary-container/20 text-tertiary text-label-sm font-label-sm">P1</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant line-clamp-2">IMT-2030 (6G) Framework &amp; overall objectives</p>
+</a>
+<a class="spec-item block p-2.5 rounded-lg hover:bg-surface-container border border-transparent hover:border-outline-variant transition-colors duration-150" data-release="ITU-R" href="#">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="text-label-md font-label-md text-on-surface">ITU-R M.2516</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant text-label-sm font-label-sm">P2</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant line-clamp-2">Future technology trends of terrestrial IMT</p>
+</a>
+<a class="spec-item block p-2.5 rounded-lg hover:bg-surface-container border border-transparent hover:border-outline-variant transition-colors duration-150" data-release="ITU-T" href="#">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="text-label-md font-label-md text-on-surface">ITU-T Y.3172</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-highest text-outline text-label-sm font-label-sm">P3</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant line-clamp-2">Architectural framework for ML in future networks</p>
+</a>
+</div>
+</div>
+</div>
+</aside>
+<!-- Center Deep-Study Reading Canvas -->
+<main class="flex-1 min-w-0 bg-surface">
+<!-- Structured Canvas Tabs -->
+<div class="border-b border-outline-variant bg-surface-container-low px-6 lg:px-10">
+<div class="flex items-center gap-6 overflow-x-auto max-w-4xl mx-auto">
+<button class="canvas-tab py-3.5 text-label-md font-label-md text-primary border-b-2 border-primary font-medium whitespace-nowrap transition-colors duration-150" data-tab="synthesis" type="button">
+            Key Clauses &amp; Synthesis
+          </button>
+<button class="canvas-tab py-3.5 text-label-md font-label-md text-on-surface-variant border-b-2 border-transparent hover:text-on-surface whitespace-nowrap transition-colors duration-150" data-tab="source" type="button">
+            Original Source Viewer
+          </button>
+<button class="canvas-tab py-3.5 text-label-md font-label-md text-on-surface-variant border-b-2 border-transparent hover:text-on-surface whitespace-nowrap transition-colors duration-150" data-tab="lineage" type="button">
+            Correlations &amp; Lineage
+          </button>
+<button class="canvas-tab py-3.5 text-label-md font-label-md text-on-surface-variant border-b-2 border-transparent hover:text-on-surface whitespace-nowrap transition-colors duration-150" data-tab="parselog" type="button">
+            Agent Parse Log
+          </button>
+</div>
+</div>
+<!-- Reading Content Container -->
+<div class="px-6 lg:px-10 py-8 max-w-4xl mx-auto">
+<!-- Tab Panel: Key Clauses & Synthesis (Active) -->
+<div class="tab-panel space-y-8" id="tab-synthesis">
+<!-- Specification Header -->
+<section class="space-y-4">
+<div class="flex flex-wrap items-center gap-2">
+<span class="px-2.5 py-0.5 rounded bg-primary-container/20 text-primary border border-primary/30 text-label-md font-label-md">TR 38.843</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm border border-outline-variant">RAN1</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm border border-outline-variant">RAN2</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant text-label-sm font-label-sm border border-outline-variant">RAN3</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-secondary text-label-sm font-label-sm border border-outline-variant">Release 18 / 19</span>
+<span class="px-2 py-0.5 rounded bg-tertiary-container/20 text-tertiary text-label-sm font-label-sm border border-tertiary/30">Status: Published</span>
+</div>
+<h1 class="text-headline-lg font-headline-lg text-on-surface">
+              Study on Artificial Intelligence (AI)/Machine Learning (ML) for NR air interface
+            </h1>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+              3GPP Technical Report · v18.0.0 (2023-12) · Baseline for Rel-19 Normative Work (TR 38.743)
+            </p>
+</section>
+<!-- Executive Summary Card -->
+<section class="p-6 rounded-lg bg-surface-container border border-outline-variant space-y-3">
+<div class="flex items-center justify-between">
+<h2 class="text-headline-sm font-headline-sm text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-primary">summarize</span>
+<span>Executive Summary</span>
+</h2>
+<span class="text-label-sm font-label-sm text-outline">LLM Wiki Synthesis</span>
+</div>
+<p class="text-body-md font-body-md text-on-surface-variant leading-relaxed">
+              TR 38.843 establishes the foundational 3GPP study framework for integrating Artificial Intelligence and Machine Learning (AI/ML) into the New Radio (NR) air interface. It evaluates representative use cases—CSI feedback enhancement, beam management, and positioning accuracy—alongside a unified Life Cycle Management (LCM) architecture governing model training, inference, monitoring, and fallback procedures between gNB and UE.
+            </p>
+</section>
+<!-- Key Technical Pillars 2x2 Grid -->
+<section class="space-y-4">
+<h2 class="text-headline-md font-headline-md text-on-surface">Key Technical Pillars</h2>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<!-- Pillar 1 -->
+<div class="p-5 rounded-lg bg-surface-container border border-outline-variant space-y-2">
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-primary">§5 · CSI Feedback Enhancement</span>
+<span class="material-symbols-outlined text-[18px] text-primary">sensors</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+                  Two-sided autoencoder compression and spatial-frequency/temporal prediction to reduce UL feedback overhead while preserving precoding accuracy.
+                </p>
+</div>
+<!-- Pillar 2 -->
+<div class="p-5 rounded-lg bg-surface-container border border-outline-variant space-y-2">
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-primary">§6 · Beam Management</span>
+<span class="material-symbols-outlined text-[18px] text-primary">wifi_tethering</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+                  Spatial-domain and temporal-domain beam prediction using sparse L1-RSRP measurements to cut beam sweeping latency and UE power.
+                </p>
+</div>
+<!-- Pillar 3 -->
+<div class="p-5 rounded-lg bg-surface-container border border-outline-variant space-y-2">
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-primary">§7 · Positioning Accuracy</span>
+<span class="material-symbols-outlined text-[18px] text-primary">my_location</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+                  Direct AI/ML positioning and NLOS/LOS identification using Channel Impulse Response (CIR) and Power Delay Profile (PDP) fingerprints.
+                </p>
+</div>
+<!-- Pillar 4 -->
+<div class="p-5 rounded-lg bg-surface-container border border-outline-variant space-y-2">
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-primary">§8 · Life Cycle Management</span>
+<span class="material-symbols-outlined text-[18px] text-primary">cycle</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+                  Model ID vs. Functionality-based LCM, performance monitoring, model activation/deactivation, and deterministic fallback to legacy NR.
+                </p>
+</div>
+</div>
+</section>
+<!-- Clause-by-Clause Structured Accordion -->
+<section class="space-y-4">
+<div class="flex items-center justify-between">
+<h2 class="text-headline-md font-headline-md text-on-surface">Clause-by-Clause Breakdown</h2>
+<span class="text-label-sm font-label-sm text-outline">4 Core Clauses</span>
+</div>
+<div class="space-y-3">
+<!-- §5.2 Expanded by Default -->
+<div class="rounded-lg bg-surface-container border border-outline-variant overflow-hidden">
+<button aria-expanded="true" class="accordion-trigger w-full px-5 py-4 flex items-center justify-between text-left hover:bg-surface-container-high transition-colors duration-150" type="button">
+<div class="flex items-center gap-3">
+<span class="px-2 py-0.5 rounded bg-primary-container/20 text-primary text-label-sm font-label-sm">§5.2</span>
+<span class="text-headline-sm font-headline-sm text-on-surface">CSI Feedback Compression</span>
+</div>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant accordion-icon rotate-180 transition-transform duration-150">expand_more</span>
+</button>
+<div class="accordion-content px-5 pb-5 pt-2 border-t border-outline-variant space-y-4">
+<p class="text-body-md font-body-md text-on-surface-variant">
+                    Evaluates two-sided AI/ML models where the UE-side encoder compresses raw channel eigenvector/matrix information into a compact latent vector, and the gNB-side decoder reconstructs the CSI for precoding.
+                  </p>
+<!-- Expert Study Highlight -->
+<div class="p-4 rounded bg-surface-container-lowest border-l-2 border-tertiary space-y-1.5">
+<div class="flex items-center gap-2 text-label-md font-label-md text-tertiary">
+<span class="material-symbols-outlined text-[16px]">lightbulb</span>
+<span>Expert Study Highlight</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+                      Two-sided model interoperability requires either joint vendor-neutral training datasets or standardized latent-space quantization/alignment protocols—a primary focus carried forward into Rel-19 TR 38.743.
+                    </p>
+</div>
+</div>
+</div>
+<!-- §6.1 -->
+<div class="rounded-lg bg-surface-container border border-outline-variant overflow-hidden">
+<button aria-expanded="false" class="accordion-trigger w-full px-5 py-4 flex items-center justify-between text-left hover:bg-surface-container-high transition-colors duration-150" type="button">
+<div class="flex items-center gap-3">
+<span class="px-2 py-0.5 rounded bg-surface-container-highest text-on-surface-variant text-label-sm font-label-sm">§6.1</span>
+<span class="text-headline-sm font-headline-sm text-on-surface">Spatial &amp; Temporal Beam Prediction</span>
+</div>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant accordion-icon transition-transform duration-150">expand_more</span>
+</button>
+<div class="accordion-content hidden px-5 pb-5 pt-2 border-t border-outline-variant space-y-2">
+<p class="text-body-md font-body-md text-on-surface-variant">
+                    Defines Set A (full beam set) and Set B (sub-sampled measurement set) for spatial-domain prediction, plus multi-slot temporal prediction of Top-K beams to minimize L1-RSRP reporting overhead in FR2.
+                  </p>
+</div>
+</div>
+<!-- §7.3 -->
+<div class="rounded-lg bg-surface-container border border-outline-variant overflow-hidden">
+<button aria-expanded="false" class="accordion-trigger w-full px-5 py-4 flex items-center justify-between text-left hover:bg-surface-container-high transition-colors duration-150" type="button">
+<div class="flex items-center gap-3">
+<span class="px-2 py-0.5 rounded bg-surface-container-highest text-on-surface-variant text-label-sm font-label-sm">§7.3</span>
+<span class="text-headline-sm font-headline-sm text-on-surface">AI/ML-Assisted Positioning &amp; NLOS Mitigation</span>
+</div>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant accordion-icon transition-transform duration-150">expand_more</span>
+</button>
+<div class="accordion-content hidden px-5 pb-5 pt-2 border-t border-outline-variant space-y-2">
+<p class="text-body-md font-body-md text-on-surface-variant">
+                    Compares direct AI/ML positioning (UE/LMF-based) against AI/ML-assisted positioning (ToA/AoA/NLOS probability outputs) in dense indoor factory (InF-SH/DH) environments.
+                  </p>
+</div>
+</div>
+<!-- §8.1 -->
+<div class="rounded-lg bg-surface-container border border-outline-variant overflow-hidden">
+<button aria-expanded="false" class="accordion-trigger w-full px-5 py-4 flex items-center justify-between text-left hover:bg-surface-container-high transition-colors duration-150" type="button">
+<div class="flex items-center gap-3">
+<span class="px-2 py-0.5 rounded bg-surface-container-highest text-on-surface-variant text-label-sm font-label-sm">§8.1</span>
+<span class="text-headline-sm font-headline-sm text-on-surface">Life Cycle Management (LCM) &amp; Fallback</span>
+</div>
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant accordion-icon transition-transform duration-150">expand_more</span>
+</button>
+<div class="accordion-content hidden px-5 pb-5 pt-2 border-t border-outline-variant space-y-2">
+<p class="text-body-md font-body-md text-on-surface-variant">
+                    Establishes the 6-stage LCM loop: Data Collection, Model Training, Model Inference, Performance Monitoring, Model Selection/Activation/Deactivation, and Fallback to non-AI/ML legacy operation.
+                  </p>
+</div>
+</div>
+</div>
+</section>
+<!-- Expert Study Notes -->
+<section class="p-5 rounded-lg bg-surface-container-low border border-outline-variant space-y-2">
+<h3 class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Expert Study Notes</h3>
+<p class="text-body-sm font-body-sm text-on-surface-variant leading-relaxed">
+              When cross-referencing TR 38.843 with Rel-19 normative work, pay close attention to the distinction between <span class="text-on-surface font-medium">Functionality-based</span> and <span class="text-on-surface font-medium">Model-ID-based</span> LCM signaling, as RAN2/RAN3 interface impacts diverge significantly depending on UE-side vs. network-side inference.
+            </p>
+</section>
+</div>
+<!-- Tab Panel: Original Source Viewer (Hidden by Default) -->
+<div class="tab-panel hidden space-y-4" id="tab-source">
+<div class="p-6 rounded-lg bg-surface-container border border-outline-variant space-y-3">
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-primary">3GPP TR 38.843 V18.0.0 (2023-12) — Raw Clause Extract</span>
+<span class="text-label-sm font-label-sm text-outline">PDF / DOCX Synced</span>
+</div>
+<pre class="p-4 rounded bg-surface-container-lowest border border-outline-variant text-label-sm font-label-sm text-on-surface-variant overflow-x-auto leading-relaxed">5.2.1 Two-sided model for CSI feedback enhancement
+In two-sided model for CSI compression, the AI/ML model consists of:
+- An encoder at the UE side to compress the CSI information into a latent representation.
+- A decoder at the gNB side to reconstruct the CSI from the received latent representation.
+
+Note 1: Joint training or compatible dataset alignment between UE and gNB vendors is required for interoperability.</pre>
+</div>
+</div>
+<!-- Tab Panel: Correlations & Lineage (Hidden by Default) -->
+<div class="tab-panel hidden space-y-4" id="tab-lineage">
+<div class="p-6 rounded-lg bg-surface-container border border-outline-variant space-y-3">
+<h3 class="text-headline-sm font-headline-sm text-on-surface">Normative &amp; Informative Lineage</h3>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+              TR 38.843 serves as the primary Rel-18 study bridge between ITU-R IMT-2030 vision documents and Rel-19/20 normative specifications.
+            </p>
+</div>
+</div>
+<!-- Tab Panel: Agent Parse Log (Hidden by Default) -->
+<div class="tab-panel hidden space-y-4" id="tab-parselog">
+<div class="p-6 rounded-lg bg-surface-container border border-outline-variant space-y-3">
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-on-surface">LLM Wiki Ingestion Log</span>
+<span class="text-label-sm font-label-sm text-primary">Verified · 100%</span>
+</div>
+<div class="text-label-sm font-label-sm text-on-surface-variant space-y-1.5 font-mono">
+<p>[2025-02-18 14:02:11] Parsed 142 pages from 38843-i00.docx</p>
+<p>[2025-02-18 14:02:14] Extracted 4 technical pillars, 18 key clauses</p>
+<p>[2025-02-18 14:02:16] Linked 2 upstream (ITU-R) and 4 downstream (3GPP) specs</p>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- Right Contextual Correlation & Wiki Rail -->
+<aside class="w-full lg:w-80 xl:w-96 shrink-0 bg-surface-container-low border-t lg:border-t-0 lg:border-l border-outline-variant p-5 space-y-6">
+<!-- Upstream Normative References -->
+<section class="space-y-3">
+<div class="flex items-center justify-between">
+<h3 class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Upstream Normative</h3>
+<span class="text-label-sm font-label-sm text-outline">2</span>
+</div>
+<div class="space-y-2">
+<a class="block p-3 rounded-lg bg-surface-container border border-outline-variant hover:border-primary/50 transition-colors duration-150" href="#">
+<div class="flex items-center justify-between mb-1">
+<span class="text-label-md font-label-md text-tertiary">ITU-R M.2160</span>
+<span class="material-symbols-outlined text-[16px] text-outline">north_west</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant">IMT-2030 Framework &amp; AI-native 6G vision</p>
+</a>
+<a class="block p-3 rounded-lg bg-surface-container border border-outline-variant hover:border-primary/50 transition-colors duration-150" href="#">
+<div class="flex items-center justify-between mb-1">
+<span class="text-label-md font-label-md text-tertiary">ITU-R M.2516</span>
+<span class="material-symbols-outlined text-[16px] text-outline">north_west</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant">Future technology trends of terrestrial IMT</p>
+</a>
+</div>
+</section>
+<!-- Downstream Enhancements -->
+<section class="space-y-3">
+<div class="flex items-center justify-between">
+<h3 class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Downstream Enhancements</h3>
+<span class="text-label-sm font-label-sm text-outline">4</span>
+</div>
+<div class="grid grid-cols-2 gap-2">
+<a class="p-2.5 rounded-lg bg-surface-container border border-outline-variant hover:border-primary/50 transition-colors duration-150" href="#">
+<span class="text-label-md font-label-md text-primary block">TR 38.743</span>
+<span class="text-label-sm font-label-sm text-outline">Rel-19 Air Int.</span>
+</a>
+<a class="p-2.5 rounded-lg bg-surface-container border border-outline-variant hover:border-primary/50 transition-colors duration-150" href="#">
+<span class="text-label-md font-label-md text-primary block">TR 38.744</span>
+<span class="text-label-sm font-label-sm text-outline">Rel-19 NG-RAN</span>
+</a>
+<a class="p-2.5 rounded-lg bg-surface-container border border-outline-variant hover:border-primary/50 transition-colors duration-150" href="#">
+<span class="text-label-md font-label-md text-primary block">TR 38.745</span>
+<span class="text-label-sm font-label-sm text-outline">Rel-20 6G AI</span>
+</a>
+<a class="p-2.5 rounded-lg bg-surface-container border border-outline-variant hover:border-primary/50 transition-colors duration-150" href="#">
+<span class="text-label-md font-label-md text-primary block">TR 33.877</span>
+<span class="text-label-sm font-label-sm text-outline">AI/ML Security</span>
+</a>
+</div>
+</section>
+<!-- Compact 3D Neighborhood Subgraph Widget -->
+<section class="space-y-2.5">
+<div class="flex items-center justify-between">
+<h3 class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Neighborhood Subgraph</h3>
+<span class="text-label-sm font-label-sm text-primary">Centered: TR 38.843</span>
+</div>
+<div class="relative h-44 rounded-lg bg-surface-container-lowest border border-outline-variant overflow-hidden flex items-center justify-center p-4">
+<!-- Subtle radial glow -->
+<div class="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(93,142,241,0.14)_0%,transparent_65%)] pointer-events-none"></div>
+<!-- Node-link visual representation -->
+<div class="relative w-full h-full flex items-center justify-center">
+<!-- Upstream Nodes -->
+<span class="absolute top-2 left-4 px-2 py-0.5 rounded bg-surface-container border border-tertiary/40 text-tertiary text-label-sm font-label-sm">M.2160</span>
+<span class="absolute top-2 right-4 px-2 py-0.5 rounded bg-surface-container border border-tertiary/40 text-tertiary text-label-sm font-label-sm">M.2516</span>
+<!-- Center Node -->
+<div class="z-10 px-3 py-1.5 rounded-lg bg-primary-container text-on-primary-container text-label-md font-label-md font-medium border border-primary">
+              TR 38.843
+            </div>
+<!-- Downstream Nodes -->
+<span class="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-surface-container border border-primary/40 text-primary text-label-sm font-label-sm">38.743</span>
+<span class="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-surface-container border border-primary/40 text-primary text-label-sm font-label-sm">38.744</span>
+<span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-surface-container border border-primary/40 text-primary text-label-sm font-label-sm">38.745</span>
+</div>
+</div>
+</section>
+<!-- Inline Markdown Annotation / Drop Source Addendum -->
+<section class="p-4 rounded-lg bg-surface-container border border-outline-variant space-y-3">
+<div class="flex items-center justify-between">
+<h3 class="text-label-md font-label-md text-on-surface flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-primary">edit_note</span>
+<span>Drop Source Addendum</span>
+</h3>
+<span class="text-label-sm font-label-sm text-outline">Markdown</span>
+</div>
+<textarea class="w-full p-2.5 rounded bg-surface-container-lowest border border-outline-variant text-body-sm font-body-sm text-on-surface placeholder-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" id="wiki-note" placeholder="Add synthesis note or clause cross-reference for TR 38.843..." rows="4"></textarea>
+<button class="w-full py-2 px-3 rounded bg-primary-container text-on-primary-container text-label-md font-label-md font-medium hover:bg-primary transition-colors duration-150 flex items-center justify-center gap-2" id="commit-wiki-btn" type="button">
+<span class="material-symbols-outlined text-[16px]">cloud_upload</span>
+<span>Commit to LLM Wiki</span>
+</button>
+</section>
+</aside>
+</div>
+<!-- Minimal Footer -->
+<footer class="w-full bg-surface-container-lowest border-t border-outline-variant">
+<div class="w-full px-6 py-4 max-w-[1600px] mx-auto flex flex-col sm:flex-row justify-between items-center gap-3">
+<span class="text-label-md font-label-md text-on-surface-variant">3GPP / ITU-R / ITU-T Standards Synthesis · LLM Wiki v2.4</span>
+<div class="flex items-center gap-5">
+<a class="text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface transition-colors duration-150" href="#">Schema</a>
+<a class="text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface transition-colors duration-150" href="#">Sync Status</a>
+<a class="text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface transition-colors duration-150" href="#">Export</a>
+</div>
+</div>
+</footer>
+<!-- Interactive Workbench Scripts -->
+<script>
+    // Collapsible Left Specification Tree Rail
+    const toggleBtn = document.getElementById('toggle-left-rail');
+    const leftRail = document.getElementById('left-rail');
+    if (toggleBtn && leftRail) {
+      toggleBtn.addEventListener('click', () => {
+        leftRail.classList.toggle('hidden');
+      });
+    }
+
+    // Filter Chips
+    const filterChips = document.querySelectorAll('.filter-chip');
+    const specItems = document.querySelectorAll('.spec-item');
+    filterChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        const filter = chip.getAttribute('data-filter');
+        filterChips.forEach(c => {
+          c.classList.remove('bg-primary-container', 'text-on-primary-container', 'font-medium');
+          c.classList.add('bg-surface-container', 'text-on-surface-variant', 'border', 'border-outline-variant');
+        });
+        chip.classList.add('bg-primary-container', 'text-on-primary-container', 'font-medium');
+        chip.classList.remove('bg-surface-container', 'text-on-surface-variant', 'border', 'border-outline-variant');
+
+        specItems.forEach(item => {
+          const release = item.getAttribute('data-release');
+          if (filter === 'all' || release === filter) {
+            item.classList.remove('hidden');
+          } else {
+            item.classList.add('hidden');
+          }
+        });
+      });
+    });
+
+    // Center Canvas Tabs
+    const canvasTabs = document.querySelectorAll('.canvas-tab');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+    canvasTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const target = tab.getAttribute('data-tab');
+        canvasTabs.forEach(t => {
+          t.classList.remove('text-primary', 'border-primary', 'font-medium');
+          t.classList.add('text-on-surface-variant', 'border-transparent');
+        });
+        tab.classList.add('text-primary', 'border-primary', 'font-medium');
+        tab.classList.remove('text-on-surface-variant', 'border-transparent');
+
+        tabPanels.forEach(panel => {
+          if (panel.id === `tab-${target}`) {
+            panel.classList.remove('hidden');
+          } else {
+            panel.classList.add('hidden');
+          }
+        });
+      });
+    });
+
+    // Clause-by-Clause Accordion
+    const accordionTriggers = document.querySelectorAll('.accordion-trigger');
+    accordionTriggers.forEach(trigger => {
+      trigger.addEventListener('click', () => {
+        const content = trigger.nextElementSibling;
+        const icon = trigger.querySelector('.accordion-icon');
+        const isExpanded = trigger.getAttribute('aria-expanded') === 'true';
+
+        trigger.setAttribute('aria-expanded', String(!isExpanded));
+        content.classList.toggle('hidden');
+        icon.classList.toggle('rotate-180');
+      });
+    });
+
+    // Commit to LLM Wiki feedback
+    const commitBtn = document.getElementById('commit-wiki-btn');
+    if (commitBtn) {
+      commitBtn.addEventListener('click', () => {
+        const originalHTML = commitBtn.innerHTML;
+        commitBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">check_circle</span><span>Committed to Wiki</span>';
+        setTimeout(() => {
+          commitBtn.innerHTML = originalHTML;
+        }, 2000);
+      });
+    }
+  </script>
+</body></html>

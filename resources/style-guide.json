@@ -1,0 +1,48 @@
+{
+  "project": "3GPP 6G & AI-RAN Research Wiki",
+  "designSystem": "Obsidian Research Atelier",
+  "colorMode": "dark",
+  "colors": {
+    "background": "#101319",
+    "surface": "#101319",
+    "surface-container-lowest": "#0b0e14",
+    "surface-container-low": "#191c22",
+    "surface-container": "#1d2026",
+    "surface-container-high": "#272a31",
+    "surface-container-highest": "#32353c",
+    "surface-bright": "#363940",
+    "on-background": "#e1e2eb",
+    "on-surface": "#e1e2eb",
+    "on-surface-variant": "#c3c6d4",
+    "outline": "#8d909e",
+    "outline-variant": "#424752",
+    "primary": "#aec6ff",
+    "primary-container": "#5d8ef1",
+    "on-primary": "#002e6b",
+    "on-primary-container": "#00275e",
+    "secondary": "#b5c6f2",
+    "secondary-container": "#35466b",
+    "tertiary": "#ffb960",
+    "tertiary-container": "#ca8103",
+    "error": "#ffb4ab",
+    "error-container": "#93000a"
+  },
+  "fontFamily": {
+    "display": ["Geist", "Pretendard", "IBM Plex Sans", "sans-serif"],
+    "body": ["IBM Plex Sans", "Pretendard", "Noto Sans KR", "sans-serif"],
+    "mono": ["JetBrains Mono", "monospace"]
+  },
+  "borderRadius": {
+    "DEFAULT": "0.25rem",
+    "lg": "0.5rem",
+    "xl": "0.75rem",
+    "full": "9999px"
+  },
+  "spacing": {
+    "xs": "0.25rem",
+    "sm": "0.5rem",
+    "md": "1rem",
+    "lg": "1.5rem",
+    "xl": "2rem"
+  }
+}

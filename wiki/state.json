@@ -1,0 +1,3090 @@
+{
+  "snapshotDate": "2026-09-28",
+  "lastAgentSync": "2026-12-05T17:37:03.629Z",
+  "specs": [
+    {
+      "id": "tr-38-843",
+      "code": "TR 38.843",
+      "shortTitle": "AI/ML for NR air interface",
+      "officialTitle": "Study on Artificial Intelligence (AI)/Machine Learning (ML) for NR air interface",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "ai-ran-tr",
+      "subCategory": "3GPP AI-RAN 직접 관련 TR",
+      "stratum": "3gpp-ai-ran",
+      "release": "Rel-18 → Rel-19",
+      "workingGroup": "RAN1 / RAN2 / RAN3",
+      "status": "Published",
+      "priority": "P1",
+      "readingOrder": 3,
+      "summary": "3GPP가 NR 무선 인터페이스(PHY/MAC/RRM)에 AI/ML 프레임워크를 공식 도입한 출발점 문서. CSI 피드백 압축·예측, 빔 관리, 측위 정확도 향상 3대 유스케이스와 공통 Life Cycle Management(LCM) 구조를 정립했다.",
+      "whyItMatters": "AI-RAN 연구의 최우선 기준 문서(1순위). Rel-19/Rel-20 규범화(TS 38.331, 38.214 등)로 내려가는 모든 무선 계층 AI/ML 용어와 LCM 개념(Functionality-based vs Model-ID-based)이 여기서 정의된다.",
+      "keyPillars": [
+        {
+          "title": "CSI Feedback Enhancement",
+          "detail": "Two-sided Autoencoder 기반 CSI 압축(UE 인코더 + gNB 디코더)과 시/공간·주파수 도메인 CSI 예측으로 UL 피드백 오버헤드 절감."
+        },
+        {
+          "title": "Beam Management",
+          "detail": "희소 L1-RSRP 측정만으로 공간·시간 도메인 최적 Rx/Tx 빔을 예측하여 빔 스위핑 지연과 UE 전력 소모를 단축."
+        },
+        {
+          "title": "Positioning Accuracy",
+          "detail": "CIR/PDP 기반 Direct AI/ML 측위 및 NLOS/LOS 판별을 통해 다중경로 열악 환경의 측위 오차 저감."
+        },
+        {
+          "title": "Life Cycle Management (LCM)",
+          "detail": "데이터 수집, 모델 학습/전달, 추론, 성능 모니터링, 모델 활성화/비활성화 및 레거시 폴백(Fallback) 제어 프레임워크."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "General AI/ML Framework & Terminology",
+          "summary": "UE-sided, gNB-sided, Two-sided 모델 배치 유형 및 Functionality-based vs Model-ID-based 식별 체계 정의.",
+          "highlight": "Two-sided 모델 상호운용성을 위해 Joint Training 또는 Latent-space 정렬이 필요하며 이 논의가 Rel-19 TR 38.743으로 계승됨."
+        },
+        {
+          "section": "§5",
+          "title": "AI/ML for CSI Feedback & Prediction",
+          "summary": "Spatial-frequency CSI 압축과 Temporal CSI 예측 구조, 참조 신호/피드백 오버헤드 및 일반화(Generalization) 평가."
+        },
+        {
+          "section": "§6",
+          "title": "AI/ML for Beam Management",
+          "summary": "BM-Case1(Spatial beam prediction)과 BM-Case2(Temporal beam prediction)의 Set A/Set B 빔 구성 및 Top-K 정확도 KPI."
+        },
+        {
+          "section": "§7",
+          "title": "AI/ML for Positioning Accuracy",
+          "summary": "Direct AI/ML positioning 및 AI/ML-assisted positioning(NLOS 식별, ToA/AoA 추정) 케이스와 PRU/데이터셋 요구사항."
+        },
+        {
+          "section": "§8",
+          "title": "Life Cycle Management & Standardization Impact",
+          "summary": "성능 모니터링 지표, 모델 스위칭/폴백 조건, RRC/MAC-CE/L1 시그널링 및 RAN2/RAN3 인터페이스 영향 분석."
+        }
+      ],
+      "keyTakeaways": [
+        "Two-sided CSI 모델에서 벤더 간 상호운용성 확보가 핵심 병목이며, Rel-19에서 Reference Model / Joint Training 규격화로 이어진다.",
+        "Functionality-based LCM(모델 ID 비공개, 기능 단위 관리)과 Model-ID-based LCM의 시그널링 차이를 구분해야 한다.",
+        "성능 저하 시 즉각적인 레거시 NR 절차로의 Fallback 메커니즘이 필수 요구사항이다."
+      ],
+      "upstream": [
+        "itu-r-m2160",
+        "itu-r-m2516"
+      ],
+      "downstream": [
+        "tr-38-743",
+        "tr-38-744",
+        "tr-38-745",
+        "tr-33-877"
+      ],
+      "related": [
+        "tr-22-850",
+        "ts-28-105"
+      ],
+      "correlationNote": "ITU-R M.2160/M.2516의 AI-native air interface 비전을 실제 NR PHY/MAC 절차로 최초 구체화한 허브 문서.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=38.843",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/38_series/38.843/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions, symbols and abbreviations",
+        "4 General framework for AI/ML in NR air interface",
+        "5 AI/ML for CSI feedback enhancement",
+        "6 AI/ML for beam management",
+        "7 AI/ML for positioning accuracy enhancements",
+        "8 Life cycle management (LCM) and specification impacts",
+        "9 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 38.843 (Rel-18/19): Studies AI/ML techniques for NR air interface focusing on CSI feedback enhancement, beam management, and positioning accuracy, establishing common LCM concepts (data collection, model training, inference, monitoring, and fallback) and RAN1/RAN2/RAN3 signaling impacts.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-38-743",
+      "code": "TR 38.743",
+      "shortTitle": "AI/ML for NG-RAN",
+      "officialTitle": "Study on enhancements for Artificial Intelligence (AI)/Machine Learning (ML) for NG-RAN",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "ai-ran-tr",
+      "subCategory": "3GPP AI-RAN 직접 관련 TR",
+      "stratum": "3gpp-ai-ran",
+      "release": "Rel-19",
+      "workingGroup": "RAN3",
+      "status": "Active",
+      "priority": "P1",
+      "readingOrder": 4,
+      "summary": "Rel-18 NG-RAN AI/ML(에너지 절감, 부하 분산, 이동성 최적화 기초)을 확장하여 네트워크 측 AI/ML 기능 고도화, F1/Xn/E1 인터페이스 시그널링, OAM 연계 데이터 수집 및 모델 전송 절차를 다루는 Rel-19 RAN3 연구 문서.",
+      "whyItMatters": "물리계층 중심인 38.843과 달리 기지국/CU-DU/인접 gNB 간 NG-RAN 아키텍처와 인터페이스(Xn, F1, E1)를 다루므로 실제 AI-RAN 노드 간 협업 설계에 직결된다.",
+      "keyPillars": [
+        {
+          "title": "NG-RAN Node-level Coordination",
+          "detail": "gNB-CU/DU 분리 구조와 다중 기지국 간 Xn/F1 인터페이스를 통한 AI/ML 추론 결과 및 피드백 교환."
+        },
+        {
+          "title": "Data Collection & Training Support",
+          "detail": "RAN3 기반 측정 데이터 수집, 라벨링 피드백, 그리고 OAM(SA5 TS 28.105)과의 모델 생명주기 연동."
+        },
+        {
+          "title": "Energy Saving & Load Balancing",
+          "detail": "트래픽 예측 기반 셀 슬립/웨이크업 및 다중 반송파·이종망 부하 분산 고도화."
+        },
+        {
+          "title": "Cross-Vendor Interoperability",
+          "detail": "멀티 벤더 환경에서의 표준화된 입력/출력 IE 정의 및 추론 신뢰도 지표 전달."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "NG-RAN AI/ML Architecture & Roles",
+          "summary": "Model Training Function과 Inference Function의 NG-RAN 내 논리적 배치 옵션 분석."
+        },
+        {
+          "section": "§5",
+          "title": "Enhancements for Network Energy Saving & Load Balancing",
+          "summary": "예측 기반 자원 스케줄링 및 인접 셀 협업 에너지 절감 시그널링(XnAP)."
+        },
+        {
+          "section": "§6",
+          "title": "Data Collection, Feedback & Performance Monitoring",
+          "summary": "추론 정확도 저하 감지 및 재학습 트리거를 위한 RAN3 피드백 루프."
+        }
+      ],
+      "keyTakeaways": [
+        "38.843이 UE-gNB 에어 인터페이스 중심이라면 38.743은 gNB 내부(CU-DU) 및 gNB 간(Xn) 네트워크 AI 협업을 다룬다.",
+        "O-RAN RIC / SA5(TS 28.105)와의 관리 경계면 정합성을 볼 때 반드시 함께 대조해야 한다."
+      ],
+      "upstream": [
+        "tr-38-843",
+        "itu-r-m2160"
+      ],
+      "downstream": [
+        "tr-38-744",
+        "tr-38-745"
+      ],
+      "related": [
+        "ts-28-105",
+        "ts-23-288",
+        "tr-33-877"
+      ],
+      "correlationNote": "TR 38.843의 에어 인터페이스 LCM을 NG-RAN 노드 및 Xn/F1 인터페이스 차원으로 확장.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=38.743",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/38_series/38.743/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions and abbreviations",
+        "4 General principles for NG-RAN AI/ML enhancements",
+        "5 Use case enhancements (Energy saving, Load balancing, Mobility)",
+        "6 Signaling and interface impacts (Xn, F1, E1)",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 38.743 (Rel-19): Investigates enhancements for AI/ML in NG-RAN including cross-node coordination over Xn/F1 interfaces, enhanced data collection/feedback mechanisms, and energy saving / load balancing optimization.",
+      "userNotes": [],
+      "completed": true,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-38-744",
+      "code": "TR 38.744",
+      "shortTitle": "AI/ML for mobility in NR",
+      "officialTitle": "Study on Artificial Intelligence (AI)/Machine Learning (ML) for mobility in NR",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "ai-ran-tr",
+      "subCategory": "3GPP AI-RAN 직접 관련 TR",
+      "stratum": "3gpp-ai-ran",
+      "release": "Rel-19",
+      "workingGroup": "RAN2 / RAN3",
+      "status": "Active",
+      "priority": "P1",
+      "readingOrder": 5,
+      "summary": "NR 이동성(Mobility) 절차에 AI/ML을 적용하여 RRM 측정 오버헤드 감소, 핸드오버 실패(HOF)/핑퐁 최소화, L1/L2 Triggered Mobility(LTM) 및 궤적 예측 기반 선제적 타겟 셀 선택을 연구하는 Rel-19 문서.",
+      "whyItMatters": "고주파/고밀도 6G 셀 환경에서 핸드오버 지연과 RLF(Radio Link Failure)를 줄이는 핵심 연구로, UE-측 예측과 네트워크-측 예측의 역할 분담을 명확히 보여준다.",
+      "keyPillars": [
+        {
+          "title": "Measurement Prediction & Reduction",
+          "detail": "모든 인접 셀 측정 대신 과거 이력·서빙 셀 신호로 타겟 셀 품질(RSRP/RSRQ)을 예측해 측정 갭과 UE 전력 절감."
+        },
+        {
+          "title": "AI/ML-assisted LTM & CHO",
+          "detail": "L1/L2 Triggered Mobility 및 Conditional Handover 후보 셀 랭킹과 실행 시점 예측."
+        },
+        {
+          "title": "HOF / Ping-Pong Mitigation",
+          "detail": "UE 이동 궤적과 채널 변화를 학습해 조기/지연 핸드오버 및 불필요한 핑퐁 최소화."
+        },
+        {
+          "title": "LCM for Mobility Models",
+          "detail": "고속 이동/도심/실내 등 환경 변화에 따른 모델 일반화 검증 및 레거시 측정 기반 폴백."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Mobility Use Cases & Deployment Scenarios",
+          "summary": "UE-sided vs Network-sided 이동성 예측 시나리오 및 L3/LTM 적용 범위 분류."
+        },
+        {
+          "section": "§5",
+          "title": "RRM Measurement & Event Prediction",
+          "summary": "시간/주파수 예측 윈도우, 입력 특징량(L1/L3 RSRP, UE 속도/궤적) 및 KPI 정의."
+        },
+        {
+          "section": "§6",
+          "title": "Standardization & RRC/Xn Signaling Impacts",
+          "summary": "예측 결과 보고 방식, 모델 배포·모니터링 및 레거시 이벤트 기반 HO 폴백 절차."
+        }
+      ],
+      "keyTakeaways": [
+        "Rel-19에서 이동성 측정 감소와 핸드오버 성공률 개선을 정량적으로 평가한 핵심 문서.",
+        "Rel-20 TR 38.745의 멀티홉 궤적 예측 및 inter-CU LTM으로 자연스럽게 연결된다."
+      ],
+      "upstream": [
+        "tr-38-843",
+        "tr-38-743"
+      ],
+      "downstream": [
+        "tr-38-745"
+      ],
+      "related": [
+        "tr-33-877",
+        "ts-23-288"
+      ],
+      "correlationNote": "TR 38.843의 에어 인터페이스 AI 프레임워크를 NR Mobility/LTM 도메인으로 특화 적용.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=38.744",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/38_series/38.744/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions and abbreviations",
+        "4 AI/ML for NR mobility framework",
+        "5 UE-sided and network-sided mobility prediction",
+        "6 Performance evaluation and KPIs",
+        "7 LCM and signaling impacts",
+        "8 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 38.744 (Rel-19): Evaluates AI/ML models for NR mobility management including RRM measurement prediction, target cell ranking, handover failure/ping-pong reduction, and LTM integration.",
+      "userNotes": [],
+      "completed": true,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-38-745",
+      "code": "TR 38.745",
+      "shortTitle": "AI/ML for NG-RAN Phase 3",
+      "officialTitle": "Study on Artificial Intelligence (AI)/Machine Learning (ML) for NG-RAN Phase 3",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "ai-ran-tr",
+      "subCategory": "3GPP AI-RAN 직접 관련 TR",
+      "stratum": "3gpp-ai-ran",
+      "release": "Rel-20",
+      "workingGroup": "RAN3 / RAN2",
+      "status": "Active",
+      "priority": "P1",
+      "readingOrder": 6,
+      "summary": "Rel-20으로 진입하는 NG-RAN AI/ML 3단계 연구. 다중 홉 UE 궤적 예측, AI/ML 기반 L1/L2 Triggered Mobility(LTM) 고도화, Intra-CU 및 Inter-CU 이동성 협업, 그리고 6G AI-native RAN으로의 교량 역할을 수행한다.",
+      "whyItMatters": "현재 진행 중인 Rel-20 최신 AI-RAN 표준화 동향을 파악하는 핵심 문서로, 6G AI-RAN 구조의 직접적 전신이다.",
+      "keyPillars": [
+        {
+          "title": "Multi-hop Trajectory & LTM",
+          "detail": "단일 셀 전이를 넘어 다중 홉 이동 경로를 예측하고 Inter-CU LTM 후보 셀을 사전 준비."
+        },
+        {
+          "title": "Intra-CU & Inter-CU Collaboration",
+          "detail": "CU 간 Xn 인터페이스를 통한 AI 추론 컨텍스트 및 모델 상태 공유."
+        },
+        {
+          "title": "6G-Bridge Native RAN Intelligence",
+          "detail": "분산 추론, 분산 학습, 에너지 효율과 SLA 보장을 통합하는 차세대 NG-RAN 지능화."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Phase 3 Scope & Rel-20 Architecture Extensions",
+          "summary": "Rel-18/19 대비 확장된 유스케이스(Inter-CU LTM, 다중 홉 예측, 자원 협업) 정의."
+        },
+        {
+          "section": "§5",
+          "title": "AI/ML-assisted LTM & Candidate Cell Preparation",
+          "summary": "L1/L2 트리거 기반 고속 이동성에서 AI 기반 후보 셀 선별 및 자원 예약 최적화."
+        },
+        {
+          "section": "§6",
+          "title": "Cross-Node Model Monitoring & Data Exchange",
+          "summary": "다중 노드 추론 일관성 검증 및 6G RAN 진화를 위한 인터페이스 요구사항."
+        }
+      ],
+      "keyTakeaways": [
+        "Rel-20은 5G-Advanced의 마지막이자 6G Study Item과 맞물리는 릴리즈로, 38.745의 합의 사항이 6G RAN AI 아키텍처의 출발선이 된다.",
+        "Inter-CU LTM과 Multi-hop 예측은 기존 Rel-19 38.743/38.744 대비 가장 큰 구조적 진전이다."
+      ],
+      "upstream": [
+        "tr-38-743",
+        "tr-38-744",
+        "itu-r-m2160"
+      ],
+      "downstream": [
+        "tr-29-832"
+      ],
+      "related": [
+        "tr-28-882",
+        "tr-33-877",
+        "itu-t-y3172"
+      ],
+      "correlationNote": "Rel-19 TR 38.743/38.744를 통합 고도화하여 Rel-20/6G AI-RAN으로 연결하는 Phase 3 연구.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=38.745",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/38_series/38.745/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions and abbreviations",
+        "4 Overview of NG-RAN AI/ML Phase 3",
+        "5 Multi-hop trajectory and AI-assisted LTM",
+        "6 Inter-CU coordination and signaling enhancements",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 38.745 (Rel-20): Phase 3 study on AI/ML for NG-RAN focusing on multi-hop UE trajectory prediction, AI/ML-assisted L1/L2 Triggered Mobility (LTM), intra-CU/inter-CU enhancements, and candidate cell ranking.",
+      "userNotes": [],
+      "completed": true,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-33-877",
+      "code": "TR 33.877",
+      "shortTitle": "NG-RAN AI/ML 보안",
+      "officialTitle": "Study on the security aspects of Artificial Intelligence (AI)/Machine Learning (ML) for the Next Generation Radio Access Network (NG-RAN)",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "ai-ran-tr",
+      "subCategory": "3GPP AI-RAN 직접 관련 TR",
+      "stratum": "nwdaf-security",
+      "release": "Rel-18",
+      "workingGroup": "SA3",
+      "status": "Published",
+      "priority": "P1",
+      "summary": "NG-RAN에 AI/ML을 도입할 때 발생하는 고유 보안 위협(데이터 포이즈닝, 적대적 회피 공격, 모델 탈취·변조, UE 프라이버시 유출)을 분석하고 보안 요구사항 및 대응책을 정의한 SA3 연구 보고서.",
+      "whyItMatters": "AI-RAN이 실제 상용망에 배치되려면 모델 무결성과 데이터 신뢰성이 보장되어야 하므로 38.843/38.743 설계 시 반드시 함께 검토해야 하는 보안 축이다.",
+      "keyPillars": [
+        {
+          "title": "Data Poisoning & Evasion Defense",
+          "detail": "악의적 UE 측정 보고로 인한 학습 데이터 오염(Poisoning) 및 추론 교란(Evasion) 탐지."
+        },
+        {
+          "title": "Model Transfer Integrity",
+          "detail": "UE-gNB 또는 OAM-gNB 간 AI/ML 모델 전송 시 무결성·기밀성·인증 보호."
+        },
+        {
+          "title": "Privacy Preservation",
+          "detail": "학습용 UE 위치·트래픽 데이터의 익명화 및 연합학습 환경 프라이버시 보호."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Threat Landscape for NG-RAN AI/ML",
+          "summary": "에어 인터페이스 및 NG-RAN 데이터 수집·학습·추론 단계별 공격 표면 분류."
+        },
+        {
+          "section": "§5",
+          "title": "Key Issues & Security Requirements",
+          "summary": "모델 접근 제어, 적대적 입력 완화, 신뢰할 수 있는 데이터 파이프라인 요구사항."
+        },
+        {
+          "section": "§6",
+          "title": "Potential Security Solutions",
+          "summary": "RRC/Xn/OAM 계층의 보호 메커니즘 및 이상 탐지 검증 절차."
+        }
+      ],
+      "keyTakeaways": [
+        "무선 환경에서는 비정상 UE의 허위 CSI/RSRP 보고가 곧바로 모델 포이즈닝 공격 벡터가 된다.",
+        "코어망 AI 보안(33.784, 33.785) 및 서비스 보안(33.898)과 함께 3GPP AI 보안 3각 축을 형성한다."
+      ],
+      "upstream": [
+        "tr-38-843"
+      ],
+      "downstream": [
+        "tr-38-743",
+        "tr-38-745"
+      ],
+      "related": [
+        "tr-33-784",
+        "tr-33-898",
+        "ts-33-521"
+      ],
+      "correlationNote": "TR 38.843/38.743의 RAN AI/ML 유스케이스에 대한 SA3 보안 위협 분석 및 보호 대책.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=33.877",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/33_series/33.877/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions and abbreviations",
+        "4 NG-RAN AI/ML security architecture assumptions",
+        "5 Key issues (Poisoning, Model theft, Evasion, Privacy)",
+        "6 Solutions and evaluation",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 33.877 (Rel-18): SA3 study addressing security threats and countermeasures for AI/ML in NG-RAN, including data poisoning, adversarial evasion attacks, secure model transfer, and UE privacy.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "ts-23-482",
+      "code": "TS 23.482",
+      "shortTitle": "AIML Enablement Service 아키텍처",
+      "officialTitle": "Functional architecture and information flows for AIML Enablement Service",
+      "body": "3GPP",
+      "docType": "TS",
+      "category": "normative-ts",
+      "subCategory": "3GPP AI/ML 관련 규범 TS",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-19",
+      "workingGroup": "SA6",
+      "status": "Published",
+      "priority": "P1",
+      "summary": "응용 계층에서 AI/ML 서비스를 지원하기 위한 AIML Enablement(AIMLE) 기능 아키텍처와 정보 흐름을 규범화한 Stage 2 표준. 분할 추론(Split AI/ML), 연합학습(FL), 모델 배포 및 SEAL 연계를 정의한다.",
+      "whyItMatters": "TR 23.700-82 연구가 실제 규범 표준(TS)으로 확정된 핵심 문서이며, 24.560 및 29.482 Stage 3 프로토콜의 직접적 상위 규격이다.",
+      "keyPillars": [
+        {
+          "title": "AIMLE Server & Client Architecture",
+          "detail": "SEAL 플랫폼 위에서 동작하는 AIMLE 서버/클라이언트 및 VAL 서버 간 기준점(Reference Points) 정의."
+        },
+        {
+          "title": "Federated Learning & Split Inference",
+          "detail": "단말-엣지 간 연합학습 라운드 오케스트레이션, 참여자 선택 및 분할 연산 오프로딩 절차."
+        },
+        {
+          "title": "Model Distribution & Lifecycle",
+          "detail": "네트워크 상태 인식 기반 AI 모델 다운로드, 버전 관리 및 성능 피드백 수집."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Architectural Requirements",
+          "summary": "AIMLE 서비스가 지원해야 하는 일반·연합학습·분할 추론 요구사항."
+        },
+        {
+          "section": "§5",
+          "title": "Functional Architecture & Reference Points",
+          "summary": "AIMLE-C, AIMLE-S 및 SEAL/5GC(CAPIF/NEF) 연동 구조."
+        },
+        {
+          "section": "§6",
+          "title": "Procedures & Information Flows",
+          "summary": "FL 멤버십 등록, 모델 배포, 분할 추론 세션 관리 시퀀스."
+        }
+      ],
+      "keyTakeaways": [
+        "Application-layer AI Enablement의 Stage 2 기준 문서로서, Stage 3인 TS 24.560 및 TS 29.482와 1:1 매핑된다.",
+        "TR 23.700-83(Phase 2) 및 TR 33.786(AIMLE 보안)이 이 아키텍처를 확장한다."
+      ],
+      "upstream": [
+        "tr-23-700-82"
+      ],
+      "downstream": [
+        "ts-24-560",
+        "ts-29-482",
+        "tr-23-700-83",
+        "tr-33-786"
+      ],
+      "related": [
+        "tr-22-850",
+        "ts-29-530"
+      ],
+      "correlationNote": "TR 23.700-82의 연구 결과를 규범화한 SA6 Stage 2 표준으로, Stage 3 프로토콜(24.560/29.482)의 모체.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=23.482",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/23_series/23.482/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions and abbreviations",
+        "4 Architectural requirements",
+        "5 Functional model and reference points",
+        "6 Functionalities and information flows",
+        "7 Security and privacy aspects"
+      ],
+      "rawExcerpt": "3GPP TS 23.482 (Rel-19): Specifies functional architecture, reference points, and information flows for AIML Enablement (AIMLE) Service over SEAL to support federated learning, split AI/ML, and model distribution.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "ts-24-560",
+      "code": "TS 24.560",
+      "shortTitle": "AIML Services / SEAL 프로토콜",
+      "officialTitle": "Artificial Intelligence Machine Learning (AIML) Services - Service Enabler Architecture Layer for Verticals (SEAL); Protocol Specification; Stage 3",
+      "body": "3GPP",
+      "docType": "TS",
+      "category": "normative-ts",
+      "subCategory": "3GPP AI/ML 관련 규범 TS",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-19",
+      "workingGroup": "CT1",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "SEAL 기반 AIML 서비스의 UE 측 클라이언트(AIMLE-C)와 네트워크 측 서버(AIMLE-S) 간 Stage 3 시그널링 프로토콜과 메시지 포맷을 정의한 규격.",
+      "whyItMatters": "TS 23.482 아키텍처의 UE-네트워크(AIMLE-UU) 간 실제 HTTP/JSON·SIP/시그널링 메시지 스펙을 확인할 때 참조하는 규범 문서.",
+      "keyPillars": [
+        {
+          "title": "AIMLE-UU Protocol Procedures",
+          "detail": "UE와 AIMLE 서버 간 등록, 모델 요청, FL 참여 제어 메시지."
+        },
+        {
+          "title": "Payload & Content-Type Definitions",
+          "detail": "모델 메타데이터, 추론 세션 제어 및 상태 보고 JSON 스키마."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "General Protocol Architecture",
+          "summary": "SEAL 프로토콜 스택 및 전송 계층 바인딩."
+        },
+        {
+          "section": "§5",
+          "title": "AIMLE Client-Server Procedures",
+          "summary": "FL 태스크 발견, 참여 수락, 모델 전송 트리거 절차."
+        }
+      ],
+      "keyTakeaways": [
+        "TS 23.482의 UE-facing Stage 3 구현 규격이며, 서버-서버(SBI/API) 쪽은 TS 29.482가 담당한다."
+      ],
+      "upstream": [
+        "ts-23-482"
+      ],
+      "downstream": [],
+      "related": [
+        "ts-29-482",
+        "tr-33-786"
+      ],
+      "correlationNote": "TS 23.482의 UE-네트워크 구간 Stage 3 프로토콜 명세.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=24.560",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/24_series/24.560/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions",
+        "4 General",
+        "5 AIMLE functional procedures",
+        "6 Message definitions"
+      ],
+      "rawExcerpt": "3GPP TS 24.560: Stage 3 protocol specification for AIML Enablement Services over SEAL between UE AIMLE client and AIMLE server.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "ts-28-105",
+      "code": "TS 28.105",
+      "shortTitle": "AI/ML 관리 (OAM)",
+      "officialTitle": "Management and orchestration; Artificial Intelligence/Machine Learning (AI/ML) management",
+      "body": "3GPP",
+      "docType": "TS",
+      "category": "normative-ts",
+      "subCategory": "3GPP AI/ML 관련 규범 TS",
+      "stratum": "nwdaf-security",
+      "release": "Rel-18 / Rel-19",
+      "workingGroup": "SA5",
+      "status": "Published",
+      "priority": "P1",
+      "summary": "5G/NG-RAN/5GC 전반에 걸친 AI/ML 모델 학습(Training), 테스트, 온보딩, 배포, 추론 및 성능/KPI 모니터링을 관리·오케스트레이션(OAM)하는 핵심 규범 표준.",
+      "whyItMatters": "AI-RAN과 NWDAF가 실제 망에서 운영(MLOps)될 때 모델을 어디서 학습시키고 어떻게 배포·감시할지를 규정하는 OAM 표준의 정점이다.",
+      "keyPillars": [
+        {
+          "title": "ML Training & Testing MnS",
+          "detail": "데이터 준비, 모델 학습 요청, 검증/테스트 및 재학습 트리거 관리 서비스(Management Service)."
+        },
+        {
+          "title": "AI/ML Inference & Deployment MnS",
+          "detail": "학습된 모델의 RAN/CN/NWDAF 노드 배포, 활성화, 롤백 관리."
+        },
+        {
+          "title": "Closed-Loop Performance Monitoring",
+          "detail": "추론 정확도 및 모델 드리프트 감지를 위한 IOC/NRM 정보 모델 정의."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Concepts and Overview",
+          "summary": "3GPP 관리 시스템 내 AI/ML 학습·추론 생명주기 모델 및 역할."
+        },
+        {
+          "section": "§5",
+          "title": "Requirements for AI/ML Management",
+          "summary": "데이터 수집, 학습 관리, 모델 전송, 추론 성능 보장 요구사항."
+        },
+        {
+          "section": "§6",
+          "title": "Management Services & NRM Solutions",
+          "summary": "MLTrainingRequest, MLFunction, AIMLInference 등 NRM/IOC 및 절차."
+        }
+      ],
+      "keyTakeaways": [
+        "TR 28.908(Rel-18)의 규범화 결과물이며, TR 28.858(Phase 2)과 TR 28.882(Phase 3)를 통해 계속 확장된다.",
+        "RAN3(38.743)와 SA2(NWDAF)의 모델 생명주기를 통합 관리하는 상위 OAM 기준이다."
+      ],
+      "upstream": [
+        "tr-28-908",
+        "tr-28-858"
+      ],
+      "downstream": [
+        "tr-28-882"
+      ],
+      "related": [
+        "tr-38-843",
+        "tr-38-743",
+        "ts-23-288"
+      ],
+      "correlationNote": "SA5 AI/ML 관리·MLOps 규범 표준으로, RAN AI(38.843/38.743)와 코어 NWDAF(23.288)의 모델 운영을 총괄.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=28.105",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/28_series/28.105/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions and abbreviations",
+        "4 Concepts and overview",
+        "5 Requirements",
+        "6 Management solutions and NRM",
+        "7 Use cases and procedures"
+      ],
+      "rawExcerpt": "3GPP TS 28.105: Normative SA5 specification defining AI/ML management services (MnS), NRM information object classes, closed-loop ML training, deployment, inference control, and accuracy monitoring.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "ts-29-482",
+      "code": "TS 29.482",
+      "shortTitle": "AIMLE Services / SEAL Stage 3",
+      "officialTitle": "Service Enabler Architecture Layer for Verticals (SEAL); Artificial Intelligence Machine Learning Enablement (AIMLE) Services; Stage 3",
+      "body": "3GPP",
+      "docType": "TS",
+      "category": "normative-ts",
+      "subCategory": "3GPP AI/ML 관련 규범 TS",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-19",
+      "workingGroup": "CT3",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "AIMLE 서버가 VAL 서버 및 외부 응용 기능에 제공하는 RESTful OpenAPI 기반 서비스 API와 데이터 모델을 정의한 Stage 3 규격.",
+      "whyItMatters": "응용 계층 AI 오케스트레이션(연합학습 코디네이션, 모델 배포 상태 구독 등)을 실제 HTTP/2 + JSON API로 구현할 때 참조한다.",
+      "keyPillars": [
+        {
+          "title": "AIMLE Northbound APIs",
+          "detail": "VAL 서버가 FL 작업 생성·모니터링·모델 관리를 호출하는 REST 리소스."
+        },
+        {
+          "title": "OpenAPI 3.0 Data Models",
+          "detail": "AIML 태스크 설명자, 참여자 필터 및 성능 이벤트 스키마."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Overview of AIMLE Services",
+          "summary": "서비스 목록 및 TS 23.482 기준점 매핑."
+        },
+        {
+          "section": "§5",
+          "title": "API Definitions & Data Types",
+          "summary": "HTTP 메서드, URI 구조, 상태 코드 및 JSON 데이터 모델."
+        }
+      ],
+      "keyTakeaways": [
+        "TS 23.482(Stage 2)의 네트워크/서버 간 API 구현 규격(CT3)으로, CT1의 TS 24.560과 한 쌍을 이룬다."
+      ],
+      "upstream": [
+        "ts-23-482"
+      ],
+      "downstream": [],
+      "related": [
+        "ts-24-560",
+        "ts-29-530"
+      ],
+      "correlationNote": "TS 23.482의 서버/API 구간 Stage 3 명세.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=29.482",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/29_series/29.482/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions",
+        "4 Overview",
+        "5 AIMLE APIs",
+        "Annex A OpenAPI"
+      ],
+      "rawExcerpt": "3GPP TS 29.482: Stage 3 RESTful API specification for SEAL Artificial Intelligence Machine Learning Enablement (AIMLE) Services.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "ts-29-530",
+      "code": "TS 29.530",
+      "shortTitle": "5GS AF AI/ML Services",
+      "officialTitle": "5G System; Application Function Artificial Intelligence/Machine Learning (AI/ML) Services; Stage 3",
+      "body": "3GPP",
+      "docType": "TS",
+      "category": "normative-ts",
+      "subCategory": "3GPP AI/ML 관련 규범 TS",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-19",
+      "workingGroup": "CT3",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "5G 시스템에서 Application Function(AF)과 코어 네트워크(NEF/NWDAF 등)가 AI/ML 관련 서비스 정보·모델/데이터 전송 지원을 주고받기 위한 Stage 3 SBI/API 규격.",
+      "whyItMatters": "외부 AI/ML 애플리케이션(AF)과 5GC 코어(TR 23.700-84 / TS 23.288)를 연결하는 실제 5GC SBA 프로토콜 바인딩을 제공한다.",
+      "keyPillars": [
+        {
+          "title": "Naf_AIML / Core Exposure APIs",
+          "detail": "AF가 코어망으로부터 AI/ML 지원 및 네트워크 상태 정보를 주고받는 SBI 정의."
+        },
+        {
+          "title": "5GC SBA Integration",
+          "detail": "HTTP/2, JSON, OAuth2 기반 5G Service-Based Architecture 준수."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "AF AI/ML Services Overview",
+          "summary": "SBA 상의 AF AI/ML 서비스 역할 및 참조 구조."
+        },
+        {
+          "section": "§5",
+          "title": "Service Operations & Data Model",
+          "summary": "구독/알림, 모델·학습 지원 오퍼레이션 및 OpenAPI 스키마."
+        }
+      ],
+      "keyTakeaways": [
+        "코어망 AI 지원(23.700-84)과 NWDAF(29.520) 사이에서 AF 관점의 Stage 3 인터페이스를 제공한다."
+      ],
+      "upstream": [
+        "tr-23-700-84",
+        "tr-23-700-80"
+      ],
+      "downstream": [],
+      "related": [
+        "ts-29-520",
+        "ts-29-482"
+      ],
+      "correlationNote": "5GC 코어와 AF 간 AI/ML 서비스 연동을 규정하는 CT3 Stage 3 SBI 명세.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=29.530",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/29_series/29.530/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions",
+        "4 Overview",
+        "5 Service definitions",
+        "6 API & OpenAPI"
+      ],
+      "rawExcerpt": "3GPP TS 29.530: Stage 3 specification for 5GS Application Function AI/ML Services over Service-Based Interfaces.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "ts-23-288",
+      "code": "TS 23.288",
+      "shortTitle": "NWDAF 아키텍처",
+      "officialTitle": "Architecture enhancements for 5G System (5GS) to support network data analytics services",
+      "body": "3GPP",
+      "docType": "TS",
+      "category": "nwdaf-baseline",
+      "subCategory": "AI-RAN 운용 기반 NWDAF 문서",
+      "stratum": "nwdaf-security",
+      "release": "Rel-16 → Rel-19",
+      "workingGroup": "SA2",
+      "status": "Published",
+      "priority": "P1",
+      "summary": "5G 코어 내 네트워크 데이터 수집과 AI/ML 분석의 심장인 NWDAF의 공식 아키텍처 표준. AnLF(추론)와 MTLF(모델 학습)의 논리 분리, DCCF/MFAF/ADRF 데이터 파이프라인, 그리고 다양한 Analytics ID를 정의한다.",
+      "whyItMatters": "문서 제목에 AI는 없지만, 3GPP 표준 내에서 실제 AI/ML 학습·추론 파이프라인이 가장 성숙하게 규범화된 기반 문서다. 23.700-84/04와 AI-RAN 운영 자동화의 기준점이 된다.",
+      "keyPillars": [
+        {
+          "title": "AnLF & MTLF Separation",
+          "detail": "추론 전담(Analytics Logical Function)과 모델 학습·배포 전담(Model Training Logical Function)의 분리 및 연합학습 지원."
+        },
+        {
+          "title": "Data Pipeline (DCCF / MFAF / ADRF)",
+          "detail": "중복 데이터 수집 방지(DCCF), 메시징 적응(MFAF), 이력 저장소(ADRF) 아키텍처."
+        },
+        {
+          "title": "Analytics IDs & ML Model Provisioning",
+          "detail": "UE 이동성, 슬라이스 부하, 혼잡, QoS 지속성 등 수십 종의 표준 Analytics ID와 모델 공유."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "NWDAF Functional Architecture & Roaming",
+          "summary": "AnLF/MTLF, DCCF, ADRF, MFAF 구성요소 및 홈-방문망 간 분석 연계."
+        },
+        {
+          "section": "§6",
+          "title": "Procedures for Analytics & ML Model Sharing",
+          "summary": "Analytics 구독/요청 및 MTLF 간 모델 학습·공유(Federated Learning) 절차."
+        },
+        {
+          "section": "§6.X",
+          "title": "Standardized Analytics IDs",
+          "summary": "Observed Service Experience, UE Mobility, Abnormal Behaviour, Network Performance 등 상세 정의."
+        }
+      ],
+      "keyTakeaways": [
+        "NWDAF의 MTLF/AnLF 분리는 3GPP에서 가장 먼저 정립된 AI 모델 학습/추론 분리 패턴이다.",
+        "TR 23.700-84 및 23.700-04를 이해하려면 TS 23.288의 AnLF/MTLF·DCCF·ADRF 구조가 선행되어야 한다."
+      ],
+      "upstream": [],
+      "downstream": [
+        "ts-29-520",
+        "ts-29-552",
+        "ts-33-521",
+        "tr-23-700-84",
+        "tr-23-700-04"
+      ],
+      "related": [
+        "tr-28-864",
+        "tr-28-877",
+        "ts-28-105"
+      ],
+      "correlationNote": "5GC 내장 AI/ML 분석의 Stage 2 기준 규격. NWDAF 관리(28.864/28.877), SBI(29.520/29.552), 보안(33.521)의 모체.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=23.288",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/23_series/23.288/",
+      "rawOutline": [
+        "1-3 Scope, References, Definitions",
+        "4 Architectural concepts (AnLF, MTLF, DCCF, MFAF, ADRF)",
+        "5 Functional description and reference points",
+        "6 Procedures for data collection, analytics, and ML model provisioning",
+        "7 Security and privacy aspects"
+      ],
+      "rawExcerpt": "3GPP TS 23.288: Defines 5GS architecture enhancements for network data analytics services, specifying NWDAF separation into AnLF and MTLF, data collection coordination (DCCF/ADRF), and ML model training/sharing.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-28-864",
+      "code": "TR 28.864",
+      "shortTitle": "NWDAF 관리 Phase 1",
+      "officialTitle": "Study on Enhancement of the management aspects related to NetWork Data Analytics Functions (NWDAF)",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "nwdaf-baseline",
+      "subCategory": "AI-RAN 운용 기반 NWDAF 문서",
+      "stratum": "nwdaf-security",
+      "release": "Rel-17 / Rel-18",
+      "workingGroup": "SA5",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "NWDAF 인스턴스 및 AnLF/MTLF/DCCF/ADRF 구성요소에 대한 OAM(SA5) 관리, 프로비저닝, 성능 감시 및 폐쇄 루프 자동화 연계를 연구한 Phase 1 보고서.",
+      "whyItMatters": "NWDAF를 단순 코어 NF가 아닌 OAM 관리 대상(MnS)으로 다루며, TS 28.105 AI/ML 관리 체계와 맞물리는 연결 고리다.",
+      "keyPillars": [
+        {
+          "title": "NWDAF Provisioning & NRM",
+          "detail": "AnLF/MTLF 배치 및 능력(Analytics ID 지원 범위) 관리를 위한 NRM 요구사항."
+        },
+        {
+          "title": "Performance & Fault Management",
+          "detail": "NWDAF 예측 정확도 및 데이터 파이프라인 지연 모니터링."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Use Cases & Management Requirements",
+          "summary": "NWDAF 배치·확장·성능 감시 유스케이스."
+        },
+        {
+          "section": "§6",
+          "title": "Potential Solutions",
+          "summary": "OAM NRM 확장 및 폐쇄 루프 오케스트레이션 연계."
+        }
+      ],
+      "keyTakeaways": [
+        "NWDAF 운영 자동화의 기초를 다진 후 Phase 2(TR 28.877)로 이어진다."
+      ],
+      "upstream": [
+        "ts-23-288"
+      ],
+      "downstream": [
+        "tr-28-877"
+      ],
+      "related": [
+        "ts-28-105",
+        "tr-28-908"
+      ],
+      "correlationNote": "TS 23.288의 NWDAF 기능을 SA5 OAM 관리 관점에서 해석한 Phase 1 연구.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=28.864",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/28_series/28.864/",
+      "rawOutline": [
+        "1-3 Scope & Definitions",
+        "4 Use cases",
+        "5 Requirements",
+        "6 Solutions",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 28.864: SA5 study on management and orchestration enhancements for NWDAF, covering AnLF/MTLF provisioning, capability exposure, and monitoring.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-28-877",
+      "code": "TR 28.877",
+      "shortTitle": "NWDAF 관리 Phase 2",
+      "officialTitle": "Study on Enhancement of the management aspects related to Network Data Analytics Functions (NWDAF) Phase 2",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "nwdaf-baseline",
+      "subCategory": "AI-RAN 운용 기반 NWDAF 문서",
+      "stratum": "nwdaf-security",
+      "release": "Rel-18 / Rel-19",
+      "workingGroup": "SA5",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "NWDAF 관리 Phase 2 연구로, 다중 벤더 NWDAF 간 연합학습 관리, ADRF/DCCF 자원 관리, 그리고 OAM MDAS(Management Data Analytics Service)와의 정합성을 다룬다.",
+      "whyItMatters": "코어 분석(NWDAF)과 관리 계층 분석(MDAS) 및 AI/ML 관리(TS 28.105)가 융합되는 지점을 이해하는 데 중요하다.",
+      "keyPillars": [
+        {
+          "title": "FL Management across NWDAFs",
+          "detail": "분산 NWDAF 간 모델 학습 협업에 대한 OAM 제어."
+        },
+        {
+          "title": "MDAS & NWDAF Alignment",
+          "detail": "RAN/OAM 데이터와 코어 분석 데이터의 상호 보완 및 중복 제거."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Phase 2 Scenarios",
+          "summary": "연합학습 관리, ADRF 수명주기, 다중 도메인 분석 연계."
+        },
+        {
+          "section": "§5-6",
+          "title": "Requirements & Solutions",
+          "summary": "NRM/IOC 개선안 및 TS 28.105 연계 방안."
+        }
+      ],
+      "keyTakeaways": [
+        "OAM 계층의 AI-RAN 자동화와 코어 NWDAF 계층이 만나는 교차점 문서."
+      ],
+      "upstream": [
+        "tr-28-864",
+        "ts-23-288"
+      ],
+      "downstream": [],
+      "related": [
+        "ts-28-105",
+        "tr-28-858"
+      ],
+      "correlationNote": "TR 28.864의 후속으로 연합학습·MDAS 연계를 포함한 NWDAF 관리 고도화.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=28.877",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/28_series/28.877/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Use cases",
+        "5 Requirements",
+        "6 Solutions",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 28.877: Phase 2 study on NWDAF management enhancements addressing federated learning orchestration, ADRF/DCCF management, and MDAS alignment.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "ts-29-520",
+      "code": "TS 29.520",
+      "shortTitle": "NWDAF 서비스 (Stage 3)",
+      "officialTitle": "5G System; Network Data Analytics Services; Stage 3",
+      "body": "3GPP",
+      "docType": "TS",
+      "category": "nwdaf-baseline",
+      "subCategory": "AI-RAN 운용 기반 NWDAF 문서",
+      "stratum": "nwdaf-security",
+      "release": "Rel-16 → Rel-19",
+      "workingGroup": "CT3",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "NWDAF가 제공하는 Nnwdaf_EventsSubscription, Nnwdaf_AnalyticsInfo, Nnwdaf_MLModelProvision 등 Stage 3 SBA/OpenAPI 명세를 정의한 규범 표준.",
+      "whyItMatters": "실제 5GC/AF/RAN 연동 시스템에서 NWDAF API를 호출하거나 ML 모델을 프로비저닝할 때 사용하는 정확한 JSON/HTTP2 인터페이스 명세다.",
+      "keyPillars": [
+        {
+          "title": "Nnwdaf_EventsSubscription & AnalyticsInfo",
+          "detail": "실시간 이벤트 구독·알림 및 온디맨드 분석 결과 조회 API."
+        },
+        {
+          "title": "Nnwdaf_MLModelProvision & Training",
+          "detail": "학습된 ML 모델 파일/메타데이터 구독 및 전달 API."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Nnwdaf_EventsSubscription & AnalyticsInfo API",
+          "summary": "구독 리소스, 필터, 출력 분석 데이터 구조."
+        },
+        {
+          "section": "§6",
+          "title": "Nnwdaf_MLModelProvision & DataManagement",
+          "summary": "ML 모델 URI/바이너리 전달 및 정확도 피드백 스키마."
+        }
+      ],
+      "keyTakeaways": [
+        "TS 23.288의 모든 NWDAF 기능이 실제 OpenAPI 3.0 스펙으로 구현되어 있는 표준."
+      ],
+      "upstream": [
+        "ts-23-288"
+      ],
+      "downstream": [
+        "ts-29-552"
+      ],
+      "related": [
+        "ts-29-530"
+      ],
+      "correlationNote": "TS 23.288의 Stage 3 SBI API 명세.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=29.520",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/29_series/29.520/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Nnwdaf_EventsSubscription",
+        "5 Nnwdaf_AnalyticsInfo",
+        "6 Nnwdaf_MLModelProvision",
+        "Annex OpenAPI"
+      ],
+      "rawExcerpt": "3GPP TS 29.520: Stage 3 SBI APIs for NWDAF including Nnwdaf_EventsSubscription, Nnwdaf_AnalyticsInfo, and Nnwdaf_MLModelProvision.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "ts-29-552",
+      "code": "TS 29.552",
+      "shortTitle": "NWDAF 시그널링 플로우",
+      "officialTitle": "5G System; Network Data Analytics signalling flows; Stage 3",
+      "body": "3GPP",
+      "docType": "TS",
+      "category": "nwdaf-baseline",
+      "subCategory": "AI-RAN 운용 기반 NWDAF 문서",
+      "stratum": "nwdaf-security",
+      "release": "Rel-17 → Rel-19",
+      "workingGroup": "CT3",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "NWDAF, DCCF, MFAF, ADRF 및 소비자 NF(AMF, SMF, PCF, NEF, AF) 간 HTTP/2 기반 상세 시그널링 호출 시퀀스를 정리한 Stage 3 규범 문서.",
+      "whyItMatters": "데이터 수집부터 학습(MTLF), 저장(ADRF), 추론(AnLF), 결과 전달까지의 end-to-end 메시지 흐름을 시퀀스 다이어그램 수준으로 확인할 수 있다.",
+      "keyPillars": [
+        {
+          "title": "End-to-End Call Flows",
+          "detail": "소비자 NF 구독 → DCCF 수집 조정 → ADRF 저장 → AnLF 추론 통지 시퀀스."
+        },
+        {
+          "title": "Model Provisioning Flows",
+          "detail": "MTLF-AnLF 간 ML 모델 등록, 발견(NRF), 구독 및 업데이트 플로우."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Analytics Subscription & Request Flows",
+          "summary": "단일/다중 NWDAF 협업 및 로밍 시그널링 시퀀스."
+        },
+        {
+          "section": "§5",
+          "title": "DCCF / ADRF / MFAF Data Flows",
+          "summary": "데이터 중복 수집 제거 및 대용량 스트리밍 처리 플로우."
+        }
+      ],
+      "keyTakeaways": [
+        "TS 29.520(API 정의)과 함께 읽어야 실제 프로토콜 동작 순서가 명확히 잡힌다."
+      ],
+      "upstream": [
+        "ts-23-288",
+        "ts-29-520"
+      ],
+      "downstream": [],
+      "related": [
+        "ts-29-530"
+      ],
+      "correlationNote": "TS 29.520 API들이 실제 네트워크 엔티티 간에 교환되는 시그널링 시퀀스 명세.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=29.552",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/29_series/29.552/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Analytics flows",
+        "5 Data collection & ADRF flows",
+        "6 ML model provisioning flows"
+      ],
+      "rawExcerpt": "3GPP TS 29.552: Stage 3 signalling flows among NWDAF (AnLF/MTLF), DCCF, MFAF, ADRF, and 5GC consumer network functions.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "ts-33-521",
+      "code": "TS 33.521",
+      "shortTitle": "NWDAF 보안 (SCAS)",
+      "officialTitle": "5G Security Assurance Specification (SCAS); Network Data Analytics Function (NWDAF)",
+      "body": "3GPP",
+      "docType": "TS",
+      "category": "nwdaf-baseline",
+      "subCategory": "AI-RAN 운용 기반 NWDAF 문서",
+      "stratum": "nwdaf-security",
+      "release": "Rel-17 / Rel-18",
+      "workingGroup": "SA3",
+      "status": "Published",
+      "priority": "P3",
+      "summary": "NWDAF 네트워크 장비 클래스에 대한 보안 보증 요구사항(SCAS)과 NESAS 검증 테스트 케이스를 규정한 표준.",
+      "whyItMatters": "상용 NWDAF 구축 및 보안 적합성 평가(NESAS/SCAS) 시 필수 검증 항목을 제공한다.",
+      "keyPillars": [
+        {
+          "title": "NWDAF-Specific Security Requirements",
+          "detail": "데이터 수집 인증, 모델 무결성 검증, 민감 가입자 데이터 보호."
+        },
+        {
+          "title": "SCAS Test Cases",
+          "detail": "접근 제어, SBI 로깅, 취약점 하드닝 검증 절차."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "NWDAF-Specific Security Requirements & Test Cases",
+          "summary": "분석 데이터 노출 및 모델 접근 통제 검증 항목."
+        }
+      ],
+      "keyTakeaways": [
+        "TR 33.877/33.784가 연구 단계의 위협 분석이라면 TS 33.521은 실제 제품 인증용 규범 테스트 케이스다."
+      ],
+      "upstream": [
+        "ts-23-288"
+      ],
+      "downstream": [],
+      "related": [
+        "tr-33-877",
+        "tr-33-784"
+      ],
+      "correlationNote": "NWDAF 제품군에 대한 SA3 보안 보증(SCAS) 테스트 명세.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=33.521",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/33_series/33.521/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 NWDAF-specific security functional requirements and test cases"
+      ],
+      "rawExcerpt": "3GPP TS 33.521: 5G Security Assurance Specification (SCAS) defining security requirements and test cases for NWDAF network products.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-22-850",
+      "code": "TR 22.850",
+      "shortTitle": "AI/ML 일관성 정렬",
+      "officialTitle": "Study on 3GPP AI/ML Consistency Alignment",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.1 서비스 요구사항·모델 전송",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-19",
+      "workingGroup": "SA1",
+      "status": "Published",
+      "priority": "P1",
+      "summary": "RAN, SA2, SA5, SA6 등 각 작업반에서 개별적으로 발전하던 AI/ML 용어, 모델 생명주기(LCM), 아키텍처 가정을 3GPP 전사 차원에서 일관되게 정렬(FS_AIML_CAL)하는 기준 문서.",
+      "whyItMatters": "6G AI-native 아키텍처로 가기 위해 \"AI for Network\"와 \"Network for AI\"의 용어·지표 충돌을 해소하는 우산(Umbrella) 연구다.",
+      "keyPillars": [
+        {
+          "title": "Cross-WG Terminology Harmonization",
+          "detail": "데이터 수집, 학습, 테스트, 배포, 추론, 모니터링 정의 통일."
+        },
+        {
+          "title": "AI for Network vs Network for AI",
+          "detail": "망 운용 지능화와 외부 AI 워크로드 지원 간 일관된 요구사항 프레임."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Gap Analysis across 3GPP WGs",
+          "summary": "RAN/SA2/SA5/SA6 간 AI/ML 정의 및 생명주기 불일치 식별."
+        },
+        {
+          "section": "§5-6",
+          "title": "Alignment Principles & Requirements",
+          "summary": "전사 공통 LCM 단계 및 시스템 레벨 요구사항."
+        }
+      ],
+      "keyTakeaways": [
+        "RAN(38.843)과 SA5(28.105), SA2(23.288) 간 동일 용어가 다르게 쓰이는 부분을 바로잡는 데 필수."
+      ],
+      "upstream": [
+        "tr-38-843",
+        "tr-22-874"
+      ],
+      "downstream": [
+        "tr-29-832"
+      ],
+      "related": [
+        "ts-28-105",
+        "ts-23-482"
+      ],
+      "correlationNote": "3GPP 전 작업반의 AI/ML 정의와 LCM 개념을 통합 정렬하는 최상위 SA1 문서.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=22.850",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/22_series/22.850/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Cross-WG AI/ML comparison",
+        "5 Consistency gaps",
+        "6 Consolidated requirements",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 22.850 (Rel-19): Study on 3GPP AI/ML Consistency Alignment harmonizing terminology, lifecycle management, and cross-domain assumptions across RAN, SA, and CT.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-22-874",
+      "code": "TR 22.874",
+      "shortTitle": "AI/ML 모델 전송 (Phase 1)",
+      "officialTitle": "5G System (5GS); Study on traffic characteristics and performance requirements for AI/ML model transfer",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.1 서비스 요구사항·모델 전송",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-18",
+      "workingGroup": "SA1",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "단말-엣지-클라우드 간 AI/ML 모델 전송, 연합학습 파라미터 교환, 분할 추론 트래픽 특성 및 대역폭·지연 KPI 요구사항을 정립한 Stage 1 연구.",
+      "whyItMatters": "TS 22.261 규범 요구사항과 TR 23.700-80(SA2) 및 TR 33.852(SA3)의 직접적 출발점.",
+      "keyPillars": [
+        {
+          "title": "Split AI/ML Inference Traffic",
+          "detail": "단말-서버 간 중간 특징 맵(Feature map) 전송의 초저지연·신뢰성 KPI."
+        },
+        {
+          "title": "Federated Learning & Model Download",
+          "detail": "수십 MB~GB 단위 모델 파라미터 업로드/다운로드 트래픽 패턴."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "AI/ML Operation Modes (Split, FL, Model Sharing)",
+          "summary": "3가지 대표 분산 AI/ML 운영 시나리오 정의."
+        },
+        {
+          "section": "§6",
+          "title": "Performance & Traffic KPIs",
+          "summary": "지연, 데이터율, 동기화 정밀도 등 Stage 1 요구사항."
+        }
+      ],
+      "keyTakeaways": [
+        "분할 AI(Split AI), 연합학습(FL), 모델 배포의 3대 트래픽 모델을 정의해 이후 23.700-80/82와 23.482로 이어졌다."
+      ],
+      "upstream": [],
+      "downstream": [
+        "tr-22-876",
+        "tr-23-700-80",
+        "tr-33-852"
+      ],
+      "related": [
+        "tr-22-850",
+        "tr-22-875"
+      ],
+      "correlationNote": "5GS 상의 AI/ML 모델 전송 및 분할 추론 트래픽 요구사항의 시초 문서.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=22.874",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/22_series/22.874/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Use cases (Split inference, Model sharing, FL)",
+        "5 Traffic characteristics",
+        "6 Consolidated requirements"
+      ],
+      "rawExcerpt": "3GPP TR 22.874 (Rel-18): Stage 1 study analyzing traffic characteristics and KPI requirements for AI/ML model transfer, split inference, and federated learning in 5GS.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-22-875",
+      "code": "TR 22.875",
+      "shortTitle": "AI/ML Model Transfer Phase 2 (철회본)",
+      "officialTitle": "Study on AI/ML Model Transfer Phase 2",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.1 서비스 요구사항·모델 전송",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-19",
+      "workingGroup": "SA1",
+      "status": "Withdrawn",
+      "priority": "P3",
+      "summary": "AI/ML Model Transfer Phase 2 초안 작업 항목이었으나 변경 제어(Change Control) 이전 단계에서 철회(Withdrawn)되었으며, 실질 내용은 TR 22.876으로 정리되었다.",
+      "whyItMatters": "3GPP Portal 검색 시 22.875와 22.876이 함께 노출되어 혼동하기 쉽다. Withdrawn 상태임을 인지하고 실제 내용은 22.876을 참조해야 한다.",
+      "keyPillars": [
+        {
+          "title": "Historical Administrative Record",
+          "detail": "Withdrawn before change control 상태 — 후속 작업이 TR 22.876에서 수행됨."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "Status",
+          "title": "Withdrawn before change control",
+          "summary": "공식 표준화 트랙에서 TR 22.876으로 이관/대체됨."
+        }
+      ],
+      "keyTakeaways": [
+        "학습 시 중복 투자 방지를 위해 반드시 TR 22.876과 구분해 상태를 확인해야 한다."
+      ],
+      "upstream": [
+        "tr-22-874"
+      ],
+      "downstream": [
+        "tr-22-876"
+      ],
+      "related": [],
+      "correlationNote": "TR 22.874 후속 Phase 2 초기 슬롯이었으나 철회되어 TR 22.876으로 이어짐.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=22.875",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/22_series/22.875/",
+      "rawOutline": [
+        "Withdrawn before change control — see TR 22.876"
+      ],
+      "rawExcerpt": "3GPP TR 22.875: Study on AI/ML Model Transfer Phase 2 (Status: Withdrawn before change control; superseded by TR 22.876).",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-22-876",
+      "code": "TR 22.876",
+      "shortTitle": "AI/ML Model Transfer Phase 2",
+      "officialTitle": "Study on AI/ML Model Transfer Phase 2",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.1 서비스 요구사항·모델 전송",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-19",
+      "workingGroup": "SA1",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "Phase 1(22.874)을 확장하여 사이드링크(Sidelink) 기반 직접 D2D 모델/추론 공유, 다중 UE 협업 분산 학습, 동적 QoS 적응 등 고도화된 AI/ML 전송 요구사항을 다룬다.",
+      "whyItMatters": "엣지·차량·로봇 간 직접(Sidelink) AI 모델 및 특징 교환 요구사항을 다루어 6G 분산 지능 시나리오와 맞닿아 있다.",
+      "keyPillars": [
+        {
+          "title": "Sidelink AI/ML Sharing",
+          "detail": "근접 단말 간 직접 통신을 통한 모델 배포 및 분산 추론 결과 공유."
+        },
+        {
+          "title": "Collaborative & Hierarchical FL",
+          "detail": "계층적 연합학습과 동적 참여자 선택을 위한 네트워크 지원."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Phase 2 Use Cases (Sidelink, Collaborative AI)",
+          "summary": "D2D/V2X/산업용 분산 AI 시나리오 및 트래픽 패턴."
+        },
+        {
+          "section": "§6",
+          "title": "Potential Requirements",
+          "summary": "사이드링크 AI 지연/신뢰성 및 리소스 관리 요구사항."
+        }
+      ],
+      "keyTakeaways": [
+        "22.875가 아닌 22.876이 실제 유효한 Phase 2 Stage 1 보고서다."
+      ],
+      "upstream": [
+        "tr-22-874",
+        "tr-22-875"
+      ],
+      "downstream": [
+        "tr-23-700-83"
+      ],
+      "related": [
+        "tr-22-850"
+      ],
+      "correlationNote": "TR 22.874의 정식 Phase 2 후속 연구(Sidelink 및 협업 AI 전송 포함).",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=22.876",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/22_series/22.876/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Use cases",
+        "5 Performance requirements",
+        "6 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 22.876 (Rel-19): Phase 2 study on AI/ML model transfer expanding to sidelink-based AI sharing and collaborative distributed learning.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-23-700-04",
+      "code": "TR 23.700-04",
+      "shortTitle": "5GC AI/ML 지원 Phase 2",
+      "officialTitle": "Study on Core Network Enhanced Support for Artificial Intelligence (AI) / Machine Learning (ML); Phase 2",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.2 5GC·서비스 계층",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-20",
+      "workingGroup": "SA2",
+      "status": "Active",
+      "priority": "P1",
+      "summary": "Rel-19 코어 AI 지원(23.700-84)을 확장한 Rel-20 Phase 2 연구. UE 데이터 수집 구조화, NWDAF 기반 파운데이션 모델/LLM 연계, 코어-응용 간 AI 자원·세션 조율을 다룬다.",
+      "whyItMatters": "6G 코어 네트워크의 Native AI 아키텍처로 넘어가는 Rel-20 핵심 SA2 문서다.",
+      "keyPillars": [
+        {
+          "title": "Structured UE Data Collection",
+          "detail": "5GC가 AI 학습/추론을 위해 UE 측 데이터 수집을 제어·조정하는 아키텍처."
+        },
+        {
+          "title": "Foundation Model / GenAI Support",
+          "detail": "대규모 모델·다중 모달 추론을 위한 코어 정책/세션 제어 연구."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Key Issues & Architectural Assumptions",
+          "summary": "Phase 2 핵심 쟁점(UE 데이터 수집, FL/분할 추론 코어 제어)."
+        },
+        {
+          "section": "§6",
+          "title": "Solutions & 5GC NF Impacts",
+          "summary": "NWDAF, PCF, SMF, NEF, AMF 확장 솔루션 비교."
+        }
+      ],
+      "keyTakeaways": [
+        "TR 23.700-84(Phase 1) → TR 23.700-04(Phase 2, Rel-20)로 이어지는 5GC AI 지원의 최신 단계다."
+      ],
+      "upstream": [
+        "tr-23-700-84",
+        "ts-23-288"
+      ],
+      "downstream": [
+        "tr-29-832"
+      ],
+      "related": [
+        "tr-33-785",
+        "tr-38-745"
+      ],
+      "correlationNote": "5GC AI/ML 지원 Phase 2(Rel-20) 연구로서, 보안 대응 문서 TR 33.785와 짝을 이룬다.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=23.700-04",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/23_series/23.700-04/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Architectural assumptions",
+        "5 Key issues",
+        "6 Solutions",
+        "7 Evaluation & Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 23.700-04 (Rel-20): Phase 2 SA2 study on 5GC enhanced support for AI/ML, covering structured UE data collection, federated/split AI coordination, and next-gen model support.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-23-700-80",
+      "code": "TR 23.700-80",
+      "shortTitle": "5GS의 AI/ML 기반 서비스 지원",
+      "officialTitle": "Study on 5G system support for AI/ML-based services",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.2 5GC·서비스 계층",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-18",
+      "workingGroup": "SA2",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "TR 22.874의 요구사항을 받아 5G 시스템(5GS) 아키텍처가 외부 AI/ML 기반 서비스(모델 전송, 분할 추론, 연합학습)를 QoS·정책·트래픽 인지 측면에서 어떻게 지원할지 최초로 연구한 SA2 문서.",
+      "whyItMatters": "5GS가 단순 비트 파이프를 넘어 AI 워크로드 특화 QoS/멤버 선택을 지원하도록 한 Rel-18 SA2 기초 연구다.",
+      "keyPillars": [
+        {
+          "title": "FL Member Selection Assistance",
+          "detail": "5GC/NWDAF가 배터리·무선 품질·위치 조건에 맞는 FL 참여 UE 후보를 AF에 추천."
+        },
+        {
+          "title": "Split AI QoS & Policy Assistance",
+          "detail": "중간 계층 전송 지연에 따른 5QI/QoS 흐름 동적 조정."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Key Issues for 5GS AI/ML Support",
+          "summary": "FL 참여자 필터링, 모델 전송 시간 윈도우, NEF/AF 연동."
+        },
+        {
+          "section": "§6",
+          "title": "Architectural Solutions",
+          "summary": "TS 23.501/23.502/23.288 반영을 위한 아키텍처 개선안."
+        }
+      ],
+      "keyTakeaways": [
+        "Rel-18 23.700-80을 시작으로 Rel-19 23.700-84, Rel-20 23.700-04로 코어망 지원이 계승된다."
+      ],
+      "upstream": [
+        "tr-22-874"
+      ],
+      "downstream": [
+        "tr-23-700-84",
+        "ts-29-530"
+      ],
+      "related": [
+        "tr-23-700-82"
+      ],
+      "correlationNote": "TR 22.874를 5GS Stage 2 아키텍처로 번역한 최초의 SA2 AI/ML 서비스 지원 연구.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=23.700-80",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/23_series/23.700-80/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Architectural assumptions",
+        "5 Key issues",
+        "6 Solutions",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 23.700-80 (Rel-18): SA2 study on 5G system support for AI/ML-based services such as federated learning member selection, model distribution, and split inference QoS.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-23-700-82",
+      "code": "TR 23.700-82",
+      "shortTitle": "애플리케이션 계층 AI/ML 지원",
+      "officialTitle": "Study on application layer support for AI/ML services",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.2 5GC·서비스 계층",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-19",
+      "workingGroup": "SA6",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "SEAL(Service Enabler Architecture Layer) 위에서 AI/ML Enablement(AIMLE) 서비스를 어떻게 설계할지 연구하여 TS 23.482 표준 제정을 이끈 SA6 보고서.",
+      "whyItMatters": "애플리케이션 레벨에서 모델 관리, FL 오케스트레이션, 분할 추론 세션을 추상화하는 구조를 이해하는 데 필수적이다.",
+      "keyPillars": [
+        {
+          "title": "AIMLE Functional Model",
+          "detail": "AIMLE-S/C와 VAL 서버 간 응용 계층 활성화 구조."
+        },
+        {
+          "title": "5GS / Edge Exposure Integration",
+          "detail": "NEF/CAPIF/EDGEAPP(EEL)과의 연동 패턴."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Application Layer Key Issues",
+          "summary": "FL 참여 조정, 모델 버전/성능 관리, 분할 추론 전환."
+        },
+        {
+          "section": "§6",
+          "title": "Candidate Architecture & Solutions",
+          "summary": "TS 23.482 규범화의 기반이 된 솔루션 모음."
+        }
+      ],
+      "keyTakeaways": [
+        "이 연구의 결론이 그대로 TS 23.482(Stage 2), TS 24.560 & 29.482(Stage 3)로 규범화되었다."
+      ],
+      "upstream": [
+        "tr-22-874"
+      ],
+      "downstream": [
+        "ts-23-482",
+        "tr-23-700-83"
+      ],
+      "related": [
+        "tr-23-700-80"
+      ],
+      "correlationNote": "SA6 AIMLE 규범 표준 TS 23.482를 탄생시킨 모체 연구 보고서.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=23.700-82",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/23_series/23.700-82/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Key issues",
+        "5 Architecture",
+        "6 Solutions",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 23.700-82 (Rel-19): SA6 study on application layer enablement for AI/ML services over SEAL, leading directly to TS 23.482.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-23-700-83",
+      "code": "TR 23.700-83",
+      "shortTitle": "애플리케이션 계층 AI/ML 지원 Phase 2",
+      "officialTitle": "Study on application layer support for AI/ML services Phase 2",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.2 5GC·서비스 계층",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-20",
+      "workingGroup": "SA6",
+      "status": "Active",
+      "priority": "P2",
+      "summary": "TS 23.482를 확장하는 Rel-20 Phase 2 연구. 다중 모델 협업, UE 이동성/로밍 중 AIMLE 연속성, 성능 모니터링 고도화, 사이드링크/엣지 연계 시나리오를 다룬다.",
+      "whyItMatters": "응용 계층 AI 서비스가 로밍과 엣지 재배치 상황에서도 끊김 없이 추론/학습을 유지하도록 고도화하는 최신 SA6 연구다.",
+      "keyPillars": [
+        {
+          "title": "AIMLE Mobility & Roaming",
+          "detail": "UE 이동·엣지 서버 전환 시 분할 추론 및 FL 세션 연속성 보장."
+        },
+        {
+          "title": "Performance Monitoring & Model Switching",
+          "detail": "추론 지연/정확도 임계치 기반 동적 모델 교체."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Phase 2 Key Issues",
+          "summary": "VAL UE 로밍, 다중 AIMLE 서버 협업, 동적 분할 지점 변경."
+        },
+        {
+          "section": "§6",
+          "title": "Architectural Enhancements",
+          "summary": "TS 23.482 Phase 2 개정안 도출."
+        }
+      ],
+      "keyTakeaways": [
+        "SA6 AIMLE의 Rel-20 확장 방향을 보여주며, 보안 측면의 TR 33.786과 연계된다."
+      ],
+      "upstream": [
+        "ts-23-482",
+        "tr-23-700-82",
+        "tr-22-876"
+      ],
+      "downstream": [],
+      "related": [
+        "tr-33-786"
+      ],
+      "correlationNote": "TS 23.482(AIMLE)의 Rel-20 Phase 2 확장 연구.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=23.700-83",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/23_series/23.700-83/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Key issues",
+        "5 Solutions",
+        "6 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 23.700-83 (Rel-20): Phase 2 SA6 study enhancing application layer AIMLE services for mobility, roaming, and performance monitoring.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-23-700-84",
+      "code": "TR 23.700-84",
+      "shortTitle": "5GC AI/ML 지원 (Phase 1)",
+      "officialTitle": "Study on Core Network Enhanced Support for Artificial Intelligence (AI) / Machine Learning (ML)",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.2 5GC·서비스 계층",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-19",
+      "workingGroup": "SA2",
+      "status": "Published",
+      "priority": "P1",
+      "summary": "5GC 및 NWDAF가 외부/내부 AI/ML 학습·추론을 더 정밀하게 지원하도록 수직 연합학습(VFL), 혼잡·세션 정책 최적화, 모델 전달 보조 및 UE 측 데이터 수집 연계를 다룬 Rel-19 SA2 연구.",
+      "whyItMatters": "Rel-18(23.700-80)에서 Rel-20(23.700-04)으로 넘어가는 핵심 가교이며, 5GC 내 AI-RAN/코어 협업을 이해하는 핵심 문서다.",
+      "keyPillars": [
+        {
+          "title": "Vertical Federated Learning (VFL) Support",
+          "detail": "5GC와 AF가 서로 다른 특징 공간(Feature)을 가진 VFL 학습을 조율."
+        },
+        {
+          "title": "Network Assistance for Split AI & FL",
+          "detail": "PCF/SMF/NWDAF 협업을 통한 학습 트래픽 정책 및 배경 전송 스케줄링."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Key Issues (VFL, Model Transfer, Analytics)",
+          "summary": "수직 연합학습, 모델 성능 피드백, 코어 자원 최적화."
+        },
+        {
+          "section": "§6",
+          "title": "Solutions & Normative Impacts",
+          "summary": "TS 23.288, TS 23.501/502 및 TS 29.530 반영 방안."
+        }
+      ],
+      "keyTakeaways": [
+        "보안 측면의 TR 33.784와 1:1 대응하는 SA2 아키텍처 문서다."
+      ],
+      "upstream": [
+        "tr-23-700-80",
+        "ts-23-288"
+      ],
+      "downstream": [
+        "tr-23-700-04",
+        "ts-29-530"
+      ],
+      "related": [
+        "tr-33-784"
+      ],
+      "correlationNote": "5GC AI/ML 강화 지원의 Rel-19 SA2 기준 연구.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=23.700-84",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/23_series/23.700-84/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Architectural assumptions",
+        "5 Key issues",
+        "6 Solutions",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 23.700-84 (Rel-19): SA2 study on core network enhanced support for AI/ML including Vertical Federated Learning, QoS/policy coordination, and NWDAF enhancements.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-29-832",
+      "code": "TR 29.832",
+      "shortTitle": "6G AI 프로토콜",
+      "officialTitle": "Study on the Protocol for Artificial Intelligence in 6G",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.2 5GC·서비스 계층",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-20",
+      "workingGroup": "CT3",
+      "status": "Draft",
+      "priority": "P1",
+      "summary": "6G 환경에서 네이티브 AI 및 다중 에이전트/분산 AI 엔티티 간 통신·제어·데이터 교환을 위한 새로운 프로토콜 요구사항과 아키텍처 방향을 탐색하는 Rel-20 CT3 Draft 연구.",
+      "whyItMatters": "문서 제목에 \"6G\"와 \"AI Protocol\"이 직접 명시된 최전선 Rel-20 Draft 문서로, 향후 6G Core/Service 프로토콜 방향을 가늠할 수 있다.",
+      "keyPillars": [
+        {
+          "title": "6G AI-Native Protocol Stack",
+          "detail": "기존 HTTP/2 SBA를 넘어 에이전트 간 협업·컨텍스트·모델 시맨틱 전송을 지원하는 프로토콜 연구."
+        },
+        {
+          "title": "Multi-Agent & Distributed AI Signaling",
+          "detail": "RAN-Edge-Core 간 분산 AI 에이전트 디스커버리 및 제어 평면 통합."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "6G AI Protocol Scenarios & Requirements",
+          "summary": "네이티브 AI 추론/학습/에이전트 통신 프로토콜 요구사항."
+        },
+        {
+          "section": "§5",
+          "title": "Protocol Candidates & Transport Bindings",
+          "summary": "시그널링 효율성과 저지연 모델/텐서 교환 메커니즘 검토."
+        }
+      ],
+      "keyTakeaways": [
+        "현재 Draft 상태이므로 백엔드 에이전트 파싱 시 버전 갱신(Draft → Approved) 추적이 가장 중요한 문서 중 하나다."
+      ],
+      "upstream": [
+        "tr-22-850",
+        "tr-23-700-04",
+        "tr-38-745",
+        "itu-r-m2160"
+      ],
+      "downstream": [],
+      "related": [
+        "ts-29-530",
+        "ts-29-482"
+      ],
+      "correlationNote": "Rel-20에서 6G AI 프로토콜 자체를 전담 연구하는 유일한 CT 계열 Draft TR.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=29.832",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/29_series/29.832/",
+      "rawOutline": [
+        "1 Scope",
+        "2 References",
+        "3 Definitions",
+        "4 Scenarios for AI protocol in 6G",
+        "5 Protocol evaluations (Draft)"
+      ],
+      "rawExcerpt": "3GPP TR 29.832 (Rel-20, Draft): CT3 study exploring protocol architectures, agent communication, and native AI signaling frameworks for 6G systems.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-26-847",
+      "code": "TR 26.847",
+      "shortTitle": "5G 미디어 서비스 AI/ML 평가",
+      "officialTitle": "Evaluation of Artificial Intelligence and Machine learning in 5G media services",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.3 미디어 서비스",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-18 / Rel-19",
+      "workingGroup": "SA4",
+      "status": "Published",
+      "priority": "P3",
+      "summary": "5G 미디어 스트리밍·XR·미디어 처리에서 AI/ML 기반 코덱, 분할 추론(Split rendering/inference), 모델 압축 전송의 실제 성능과 타당성을 평가한 SA4 보고서.",
+      "whyItMatters": "AI 모델이 실제 미디어/XR 트래픽 파이프라인(5G Media Streaming)에서 어떤 지연/대역폭/화질 트레이드오프를 보이는지 정량 평가한다.",
+      "keyPillars": [
+        {
+          "title": "Media Split Inference Benchmarks",
+          "detail": "XR·비디오 객체 인식 및 초해상도 처리의 단말-엣지 분할 연산 평가."
+        },
+        {
+          "title": "Compressed Model Delivery",
+          "detail": "MPEG NN-Codec 등과 연계한 신경망 모델 압축·전송 효율 검증."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Evaluation Methodology & Testbeds",
+          "summary": "미디어 AI 워크로드 평가 지표 및 시뮬레이션 조건."
+        },
+        {
+          "section": "§6",
+          "title": "Performance Results",
+          "summary": "모델 전송 오버헤드 대비 체감 화질(QoE) 개선 결과."
+        }
+      ],
+      "keyTakeaways": [
+        "TR 26.927(유스케이스/아키텍처)의 평가 결과를 담은 자매 문서다."
+      ],
+      "upstream": [
+        "tr-26-927"
+      ],
+      "downstream": [],
+      "related": [
+        "tr-22-874",
+        "ts-23-482"
+      ],
+      "correlationNote": "TR 26.927에서 도출된 5G 미디어 AI/ML 시나리오의 실증 평가 보고서.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=26.847",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/26_series/26.847/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Evaluation setup",
+        "5 Media AI/ML use case results",
+        "6 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 26.847: SA4 evaluation report measuring feasibility, split inference latency, and compressed model transfer metrics in 5G media services.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-26-927",
+      "code": "TR 26.927",
+      "shortTitle": "5G 미디어 서비스 AI/ML 연구",
+      "officialTitle": "Study on Artificial Intelligence and Machine learning in 5G media services",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.3 미디어 서비스",
+      "stratum": "3gpp-core-service",
+      "release": "Rel-18",
+      "workingGroup": "SA4",
+      "status": "Published",
+      "priority": "P3",
+      "summary": "5G 미디어 서비스(비디오 품질 향상, AI 기반 적응형 스트리밍, XR 렌더링, 미디어 분석)에 AI/ML을 적용하기 위한 유스케이스, 아키텍처 및 5GMS/엣지 연계를 정의한 SA4 보고서.",
+      "whyItMatters": "고대역폭 미디어/XR 트래픽이 6G AI-RAN 슬라이싱 및 엣지 추론과 어떻게 결합되는지 보여준다.",
+      "keyPillars": [
+        {
+          "title": "5GMS AI/ML Architecture",
+          "detail": "5G Media Streaming 아키텍처 내 AF/AS/UE 간 AI 모델 및 추론 데이터 연동."
+        },
+        {
+          "title": "Media Quality & Split Rendering",
+          "detail": "초해상도, 지능형 ABR, 객체 추적 등 미디어 특화 AI 유스케이스."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Use Cases & Gaps",
+          "summary": "미디어 전송·처리·XR 분야 AI/ML 유스케이스 정리."
+        },
+        {
+          "section": "§6",
+          "title": "Architecture & Potential Normative Work",
+          "summary": "5GMS 확장 포인트 및 평가 과제(→ 26.847)."
+        }
+      ],
+      "keyTakeaways": [
+        "26.927(개념/유스케이스) → 26.847(정량 평가) 순서로 읽으면 SA4 미디어 AI 흐름이 잡힌다."
+      ],
+      "upstream": [
+        "tr-22-874"
+      ],
+      "downstream": [
+        "tr-26-847"
+      ],
+      "related": [
+        "tr-23-700-82"
+      ],
+      "correlationNote": "5G 미디어 서비스 AI/ML 통합의 기초 연구(TR 26.847의 선행 문서).",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=26.927",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/26_series/26.927/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Use cases",
+        "5 Architecture considerations",
+        "6 Gap analysis and conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 26.927 (Rel-18): SA4 study exploring AI/ML use cases, split rendering, and architecture integration in 5G media services.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-28-858",
+      "code": "TR 28.858",
+      "shortTitle": "AI/ML 관리 Phase 2",
+      "officialTitle": "Study on Artificial Intelligence / Machine Learning (AI/ML) management phase 2",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.4 관리·오케스트레이션",
+      "stratum": "nwdaf-security",
+      "release": "Rel-19",
+      "workingGroup": "SA5",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "Rel-18(TR 28.908) 이후의 SA5 AI/ML 관리 Phase 2 연구. 분산 학습(연합학습) 관리, 생성형 AI(GenAI) 관리, 다중 도메인 MLOps 및 모델 성능 저하 대응을 다룬다.",
+      "whyItMatters": "TS 28.105의 Rel-19 고도화 근거가 되는 문서로, AI-RAN과 코어의 모델 관리 자동화를 이해하는 데 중요하다.",
+      "keyPillars": [
+        {
+          "title": "Federated Learning & Distributed MLOps",
+          "detail": "분산 노드 간 연합학습 오케스트레이션 관리 서비스."
+        },
+        {
+          "title": "GenAI & Foundation Model Management",
+          "detail": "네트워크 관리에 생성형 AI/파운데이션 모델을 적용할 때의 거버넌스."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Phase 2 Use Cases & Requirements",
+          "summary": "연합학습 관리, 모델 드리프트 자동 치유, GenAI 기반 의도 관리."
+        },
+        {
+          "section": "§6",
+          "title": "Solutions for TS 28.105",
+          "summary": "NRM/MnS 확장 솔루션 정의."
+        }
+      ],
+      "keyTakeaways": [
+        "28.908(Phase 1) → 28.858(Phase 2) → 28.882(Phase 3)로 이어지는 SA5 MLOps 로드맵의 중간 축."
+      ],
+      "upstream": [
+        "tr-28-908"
+      ],
+      "downstream": [
+        "ts-28-105",
+        "tr-28-882"
+      ],
+      "related": [
+        "tr-28-877",
+        "tr-38-743"
+      ],
+      "correlationNote": "SA5 AI/ML 관리 Phase 2 연구로서 TS 28.105 Rel-19 확장을 직접 도출.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=28.858",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/28_series/28.858/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Use cases",
+        "5 Requirements",
+        "6 Solutions",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 28.858 (Rel-19): SA5 Phase 2 study on AI/ML management covering federated learning management, GenAI/LLM operations, and closed-loop MLOps.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-28-882",
+      "code": "TR 28.882",
+      "shortTitle": "AI/ML 관리 Phase 3",
+      "officialTitle": "Study on Artificial Intelligence / Machine Learning (AI/ML) management Phase 3",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.4 관리·오케스트레이션",
+      "stratum": "nwdaf-security",
+      "release": "Rel-20",
+      "workingGroup": "SA5",
+      "status": "Active",
+      "priority": "P2",
+      "summary": "Rel-20 SA5 AI/ML 관리 Phase 3 연구. AI 모델 학습/추론의 에너지 효율·지속가능성 관리, 에이전틱(Agentic) 자율 망 연동, RAN-Core 통합 폐쇄 루프 자동화를 다룬다.",
+      "whyItMatters": "Rel-20 TR 38.745(AI-RAN Phase 3) 및 TR 23.700-04(5GC Phase 2)와 보조를 맞추는 최신 Rel-20 OAM 관리 문서다.",
+      "keyPillars": [
+        {
+          "title": "AI Sustainability & Energy-Aware MLOps",
+          "detail": "AI 학습·추론 자체가 소모하는 컴퓨팅 에너지 대비 망 절감 이득 관리."
+        },
+        {
+          "title": "Autonomous Network & Cross-Domain Loop",
+          "detail": "Intent-based 관리와 다중 AI 에이전트 간 충돌 해소."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Phase 3 Scenarios & Energy KPIs",
+          "summary": "에너지 인지 AI 관리 및 교차 도메인 자동화 요구사항."
+        },
+        {
+          "section": "§6",
+          "title": "NRM & MnS Enhancements",
+          "summary": "Rel-20 TS 28.105 반영을 위한 아키텍처 솔루션."
+        }
+      ],
+      "keyTakeaways": [
+        "AI-RAN에서 GPU/컴퓨트 전력 소모와 무선 에너지 절감의 균형을 다루는 관리 관점의 최신 문서."
+      ],
+      "upstream": [
+        "tr-28-858",
+        "ts-28-105"
+      ],
+      "downstream": [],
+      "related": [
+        "tr-38-745",
+        "tr-23-700-04"
+      ],
+      "correlationNote": "Rel-20 AI/ML 관리·지속가능성·자율망 오케스트레이션 Phase 3 연구.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=28.882",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/28_series/28.882/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Use cases",
+        "5 Requirements",
+        "6 Solutions",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 28.882 (Rel-20): Phase 3 SA5 study on AI/ML management addressing energy-aware ML operations, sustainability metrics, and cross-domain autonomous loops.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-28-908",
+      "code": "TR 28.908",
+      "shortTitle": "AI/ML 관리 (Phase 1)",
+      "officialTitle": "Study on Artificial Intelligence/Machine Learning (AI/ ML) management",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.4 관리·오케스트레이션",
+      "stratum": "nwdaf-security",
+      "release": "Rel-18",
+      "workingGroup": "SA5",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "3GPP OAM 시스템 내에서 AI/ML 모델 학습, 데이터 준비, 검증, 배포, 추론 및 성능 감시의 폐쇄 루프 생명주기 개념을 최초로 정립한 SA5 Rel-18 기초 연구.",
+      "whyItMatters": "규범 표준 TS 28.105의 직접적인 출발점이다.",
+      "keyPillars": [
+        {
+          "title": "Closed-Loop ML Lifecycle",
+          "detail": "Data Collection → Training → Testing → Deployment → Inference → Monitoring 순환 구조."
+        },
+        {
+          "title": "Management Capabilities (MnS)",
+          "detail": "RAN/CN 도메인별 AI 모델 관리 서비스 기본 요구사항."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Concepts & Use Cases",
+          "summary": "학습 관리, 추론 관리, 정확도 감시 유스케이스."
+        },
+        {
+          "section": "§6",
+          "title": "Solutions",
+          "summary": "TS 28.105로 이어진 초기 관리 아키텍처."
+        }
+      ],
+      "keyTakeaways": [
+        "SA5 AI/ML 관리 시리즈(28.908 → 28.858 → 28.882 → TS 28.105)의 원형 문서."
+      ],
+      "upstream": [],
+      "downstream": [
+        "ts-28-105",
+        "tr-28-858"
+      ],
+      "related": [
+        "tr-28-864"
+      ],
+      "correlationNote": "TS 28.105의 초석을 놓은 Rel-18 SA5 AI/ML 관리 기초 연구.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=28.908",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/28_series/28.908/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Overview",
+        "5 Use cases and requirements",
+        "6 Solutions",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 28.908 (Rel-18): Foundational SA5 study establishing closed-loop AI/ML lifecycle management concepts that formed TS 28.105.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-33-784",
+      "code": "TR 33.784",
+      "shortTitle": "5GC AI/ML 지원 보안",
+      "officialTitle": "Study on security aspects of core network enhanced support for Artificial Intelligence/Machine Learning (AI/ML)",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.5 AI/ML 보안·프라이버시",
+      "stratum": "nwdaf-security",
+      "release": "Rel-19",
+      "workingGroup": "SA3",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "TR 23.700-84의 코어망 AI/ML 강화 지원 기능에 대응하는 SA3 보안 연구. 수직 연합학습(VFL) 데이터 프라이버시, LCS 기반 모델 보조 보안, AF-5GC 간 모델/파라미터 교환 보안을 다룬다.",
+      "whyItMatters": "5GC가 외부 AF와 AI/ML 협업(특히 VFL 및 데이터 노출)을 할 때 가입자 프라이버시와 모델 기밀성을 지키는 방안을 제시한다.",
+      "keyPillars": [
+        {
+          "title": "VFL Privacy & Alignment Security",
+          "detail": "수직 연합학습 시 5GC와 AF 간 ID 정렬 및 그래디언트 역추적 방지."
+        },
+        {
+          "title": "Core Model Exchange Protection",
+          "detail": "NEF/NWDAF 경유 모델 및 분석 데이터 접근 제어."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Security Threats & Key Issues",
+          "summary": "VFL, LCS 기반 AI 지원, 멤버 선택 시 정보 유출 위협."
+        },
+        {
+          "section": "§6",
+          "title": "Security Solutions",
+          "summary": "암호화·익명화 및 OAuth2/SBI 기반 인가 절차."
+        }
+      ],
+      "keyTakeaways": [
+        "SA2 TR 23.700-84와 짝을 이루어 읽어야 코어 AI 기능과 보안 대책이 함께 보인다."
+      ],
+      "upstream": [
+        "tr-23-700-84",
+        "tr-33-898"
+      ],
+      "downstream": [
+        "tr-33-785"
+      ],
+      "related": [
+        "ts-33-521",
+        "tr-33-877"
+      ],
+      "correlationNote": "TR 23.700-84의 보안 대응 문서로, 이후 Rel-20 TR 33.785로 확장됨.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=33.784",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/33_series/33.784/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Key issues",
+        "5 Security solutions",
+        "6 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 33.784 (Rel-19): SA3 security study companion to TR 23.700-84 addressing Vertical Federated Learning privacy, LCS data protection, and 5GC AI/ML exposure security.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-33-785",
+      "code": "TR 33.785",
+      "shortTitle": "5GC AI/ML 지원 보안 Phase 2",
+      "officialTitle": "Study on security for core network enhanced support for Artificial Intelligence (AI) / Machine Learning (ML) phase 2",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.5 AI/ML 보안·프라이버시",
+      "stratum": "nwdaf-security",
+      "release": "Rel-20",
+      "workingGroup": "SA3",
+      "status": "Active",
+      "priority": "P2",
+      "summary": "Rel-20 TR 23.700-04(5GC AI 지원 Phase 2)의 보안 대응 연구. UE 측 구조화된 데이터 수집 보안, 5GC 기반 모델 노출 안전성, 프라이버시 강화 학습(PET) 적용을 다룬다.",
+      "whyItMatters": "6G 준비 단계인 Rel-20에서 단말 데이터 수집과 파운데이션 모델 연계 시의 보안/프라이버시 기준을 수립한다.",
+      "keyPillars": [
+        {
+          "title": "UE Data Collection Security",
+          "detail": "UE로부터 학습/추론용 구조화 데이터를 수집할 때의 동의·익명화·무결성 보호."
+        },
+        {
+          "title": "Phase 2 Model Exposure Guardrails",
+          "detail": "모델 역공학(Inversion) 및 멤버십 추론 공격 완화."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Phase 2 Security Key Issues",
+          "summary": "UE 데이터 수집, 크로스 도메인 모델 공유 보안 쟁점."
+        },
+        {
+          "section": "§6",
+          "title": "Proposed Security Mechanisms",
+          "summary": "Rel-20 규격 반영 보안 솔루션."
+        }
+      ],
+      "keyTakeaways": [
+        "SA2의 TR 23.700-04와 동시 진행되는 Rel-20 코어 AI 보안 핵심 문서."
+      ],
+      "upstream": [
+        "tr-33-784",
+        "tr-23-700-04"
+      ],
+      "downstream": [],
+      "related": [
+        "tr-33-786"
+      ],
+      "correlationNote": "TR 23.700-04(Rel-20 Phase 2)의 SA3 보안 연구.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=33.785",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/33_series/33.785/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Key issues",
+        "5 Security solutions",
+        "6 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 33.785 (Rel-20): Phase 2 SA3 study addressing security and privacy for enhanced 5GC AI/ML support including structured UE data collection.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-33-786",
+      "code": "TR 33.786",
+      "shortTitle": "AIML Enablement Service 보안",
+      "officialTitle": "Study on Artificial Intelligence Machine Learning (AIML) enablement service security",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.5 AI/ML 보안·프라이버시",
+      "stratum": "nwdaf-security",
+      "release": "Rel-20",
+      "workingGroup": "SA3",
+      "status": "Active",
+      "priority": "P2",
+      "summary": "SA6의 AIML Enablement Service(TS 23.482 / TR 23.700-83)에 대한 보안·인증·인가 메커니즘을 연구하는 Rel-20 SA3 문서.",
+      "whyItMatters": "응용 계층에서 연합학습 참여자 인증, 분할 추론 세션 보호, SEAL 기반 AIMLE API 보안 인가를 담당한다.",
+      "keyPillars": [
+        {
+          "title": "AIMLE Authentication & Authorization",
+          "detail": "SEAL 보안 베이스라인(TS 33.434)을 활용한 AIMLE-C/S 및 VAL 서버 간 상호 인증."
+        },
+        {
+          "title": "Split Inference & FL Security",
+          "detail": "중간 특징 텐서 및 로컬 모델 업데이트 전송 보안."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "AIMLE Security Requirements & Key Issues",
+          "summary": "FL 참여 위장 방지, 모델 접근 인가, 로밍 시 보안."
+        },
+        {
+          "section": "§6",
+          "title": "Security Solutions",
+          "summary": "SEAL 기반 보안 프로파일 및 토큰 인가 절차."
+        }
+      ],
+      "keyTakeaways": [
+        "TS 23.482 / TS 24.560 / TS 29.482를 실제 배치할 때 필수적인 보안 동반 문서."
+      ],
+      "upstream": [
+        "ts-23-482",
+        "tr-23-700-83"
+      ],
+      "downstream": [],
+      "related": [
+        "ts-24-560",
+        "tr-33-785"
+      ],
+      "correlationNote": "SA6 AIMLE 아키텍처(TS 23.482)의 보안 인증·인가를 담당하는 SA3 연구.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=33.786",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/33_series/33.786/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Key issues",
+        "5 Security solutions",
+        "6 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 33.786 (Rel-20): SA3 study on authentication, authorization, and data protection for AIML Enablement (AIMLE) services over SEAL.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-33-852",
+      "code": "TR 33.852",
+      "shortTitle": "AI/ML 모델 전송 보안 연구",
+      "officialTitle": "Study on traffic characteristics and performance requirements for AI/ML model transfer in 5G Systems (5GS)",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.5 AI/ML 보안·프라이버시",
+      "stratum": "nwdaf-security",
+      "release": "Rel-18",
+      "workingGroup": "SA3",
+      "status": "Draft",
+      "priority": "P3",
+      "summary": "5GS 상에서 AI/ML 모델 전송 및 트래픽 특성 요구사항에 수반되는 보안·성능 트레이드오프를 다룬 SA3 Draft 문서(TR 22.874와 동명 제목 주의).",
+      "whyItMatters": "모델 전송 암호화/무결성 검증 시 발생하는 지연 및 대역폭 오버헤드 관점에서 TR 22.874와 구분해 추적할 필요가 있다.",
+      "keyPillars": [
+        {
+          "title": "Model Transfer Security Overhead",
+          "detail": "대용량 모델 배포 및 저지연 분할 추론 트래픽에서의 보안 메커니즘 영향."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Draft Security Aspects of Model Transfer",
+          "summary": "모델 전송 무결성·기밀성 및 성능 요구사항과의 균형(Draft)."
+        }
+      ],
+      "keyTakeaways": [
+        "Portal 기준 Draft 상태이며, 제목이 TR 22.874와 거의 동일하므로 시리즈 번호(33 vs 22)로 명확히 구별해야 한다."
+      ],
+      "upstream": [
+        "tr-22-874"
+      ],
+      "downstream": [],
+      "related": [
+        "tr-33-898",
+        "tr-33-877"
+      ],
+      "correlationNote": "TR 22.874의 모델 전송 요구사항과 맞물린 SA3 보안 Draft 문서.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=33.852",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/33_series/33.852/",
+      "rawOutline": [
+        "1-3 Scope (Draft)",
+        "4 Model transfer security considerations"
+      ],
+      "rawExcerpt": "3GPP TR 33.852 (Draft): SA3 study associated with security aspects of AI/ML model transfer traffic and performance requirements in 5GS.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "tr-33-898",
+      "code": "TR 33.898",
+      "shortTitle": "AI/ML 서비스 보안·프라이버시",
+      "officialTitle": "Study on security and privacy of Artificial Intelligence/Machine Learning (AI/ML)-based services and applications in 5G",
+      "body": "3GPP",
+      "docType": "TR",
+      "category": "service-5gc-tr",
+      "subCategory": "2.5 AI/ML 보안·프라이버시",
+      "stratum": "nwdaf-security",
+      "release": "Rel-18",
+      "workingGroup": "SA3",
+      "status": "Published",
+      "priority": "P2",
+      "summary": "5G 시스템에서 AI/ML 기반 서비스 및 애플리케이션(NWDAF, FL, 모델 전송 포함)의 전반적인 보안 위협과 개인정보 프라이버시 요구사항을 정립한 Rel-18 SA3 기반 보고서.",
+      "whyItMatters": "3GPP 서비스·코어 계층 AI 보안의 최초 종합 기준 문서로, 이후 33.784/33.785/33.786의 토대가 되었다.",
+      "keyPillars": [
+        {
+          "title": "Baseline Threat Taxonomy",
+          "detail": "학습 데이터 유출, 모델 변조, FL 악성 참여자, 추론 프라이버시 침해 분류."
+        },
+        {
+          "title": "5GC & AF Trust Boundaries",
+          "detail": "네트워크 내부 AI(NWDAF)와 외부 AF 간 신뢰 경계 및 데이터 최소화 원칙."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Security & Privacy Key Issues",
+          "summary": "FL 참여 인증, 모델 기밀성, NWDAF 데이터 프라이버시."
+        },
+        {
+          "section": "§6",
+          "title": "Solutions & Recommendations",
+          "summary": "TS 33.501 반영 및 후속 연구 권고사항."
+        }
+      ],
+      "keyTakeaways": [
+        "RAN 보안의 TR 33.877과 나란히 놓이는 서비스/코어 AI 보안의 출발점 문서."
+      ],
+      "upstream": [
+        "tr-23-700-80",
+        "ts-23-288"
+      ],
+      "downstream": [
+        "tr-33-784"
+      ],
+      "related": [
+        "tr-33-877",
+        "tr-33-852"
+      ],
+      "correlationNote": "5G AI/ML 서비스 전반의 보안·프라이버시 기초를 정립한 SA3 Rel-18 보고서.",
+      "portalUrl": "https://portal.3gpp.org/#/specifications?search=33.898",
+      "archiveUrl": "https://www.3gpp.org/ftp/Specs/archive/33_series/33.898/",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Architectural overview",
+        "5 Key issues",
+        "6 Security solutions",
+        "7 Conclusions"
+      ],
+      "rawExcerpt": "3GPP TR 33.898 (Rel-18): Foundational SA3 study on security and privacy threats and countermeasures for AI/ML-based services and applications in 5G.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "itu-r-m2160",
+      "code": "ITU-R M.2160-0",
+      "shortTitle": "IMT-2030 (6G) 프레임워크 권고",
+      "officialTitle": "Framework and overall objectives of the future development of IMT for 2030 and beyond",
+      "body": "ITU-R",
+      "docType": "Recommendation",
+      "category": "itu-r",
+      "subCategory": "5.1 ITU-R 6G · IMT-2030 핵심",
+      "stratum": "itu-r-vision",
+      "release": "2023-11 (IMT-2030)",
+      "workingGroup": "ITU-R WP 5D",
+      "status": "In Force",
+      "priority": "P1",
+      "readingOrder": 1,
+      "summary": "6G(IMT-2030)의 공식 비전과 전체 목표를 확정한 최상위 ITU-R 권고(2023년 11월 승인). 6대 사용 시나리오(특히 Integrated AI and Communication)와 15개 역량 지표를 정의하며, 3GPP 6G 표준화의 최상위 나침반 역할을 한다.",
+      "whyItMatters": "읽기 순서 1순위. ITU-R에는 \"AI-RAN\"이라는 제목의 독립 표준이 없으며, M.2160이 AI와 통신의 결합을 6G의 핵심 축으로 선언하고 세부 구현은 3GPP TR 38.843/38.743/38.745 등으로 내려가는 계층 구조를 이해해야 한다.",
+      "keyPillars": [
+        {
+          "title": "Integrated AI and Communication",
+          "detail": "IMT-2020에서 확장된 6대 대표 시나리오 중 하나로, 분산 AI/ML 모델 학습·추론과 네이티브 AI 무선 접속을 핵심 목표로 명시."
+        },
+        {
+          "title": "6G Usage Scenarios (Hexagon / Wheel)",
+          "detail": "Immersive Comm, Hyper-reliable Low-latency, Massive Comm + Integrated AI & Comm, Integrated Sensing & Comm(ISAC), Ubiquitous Connectivity."
+        },
+        {
+          "title": "15 IMT-2030 Capabilities",
+          "detail": "기존 9개 성능 지표(Peak/User rate, Latency 등)에 AI-related capabilities, Sensing, Sustainability, Coverage, Interoperability 등 6개 신규 지표 추가."
+        },
+        {
+          "title": "Overarching Design Principles",
+          "detail": "지속가능성(Sustainability), 보안/프라이버시/복원력, 지능화(Native Intelligence), 연결의 포용성."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§1-3",
+          "title": "Scope, Motivation & IMT-2030 Trends",
+          "summary": "2030년 이후 사회·기술 트렌드와 IMT-2020 대비 진화 방향 정의."
+        },
+        {
+          "section": "§4",
+          "title": "Usage Scenarios of IMT-2030",
+          "summary": "3대 5G 시나리오 확장 + 신규 3대 시나리오(Integrated AI and Communication, ISAC, Ubiquitous Connectivity).",
+          "highlight": "3GPP AI-RAN 및 29.832(6G AI 프로토콜)의 정당성을 부여하는 최상위 조항."
+        },
+        {
+          "section": "§5",
+          "title": "Capabilities of IMT-2030",
+          "summary": "15개 역량 지표 및 \"AI-related capabilities\" 정성·정량 목표 방향 제시."
+        },
+        {
+          "section": "§6",
+          "title": "Timeline & Relationship with Other Organizations",
+          "summary": "2024~2026 기술성능요구사항/평가기준 수립 → 2027~2029 후보 기술 평가 → 2030 승인 로드맵."
+        }
+      ],
+      "keyTakeaways": [
+        "ITU-R M.2160은 \"무엇을(What)\"과 \"목표(Objectives)\"를 정하고, \"어떻게(How)\" 프로토콜과 무선 인터페이스를 구현할지는 3GPP가 담당한다.",
+        "IMT-2020 비전인 M.2083-0의 구조를 계승하면서 AI-Communication 통합과 ISAC을 정식 축으로 격상시켰다."
+      ],
+      "upstream": [
+        "itu-r-m2083",
+        "itu-r-m2516"
+      ],
+      "downstream": [
+        "tr-38-843",
+        "tr-38-743",
+        "tr-38-745",
+        "tr-29-832"
+      ],
+      "related": [
+        "itu-t-y3172"
+      ],
+      "correlationNote": "모든 3GPP 6G 및 AI-RAN 연구의 최상위 목표·비전 근거 문서.",
+      "portalUrl": "https://www.itu.int/rec/R-REC-M.2160/en",
+      "archiveUrl": "https://www.itu.int/rec/R-REC-M.2160-0-202311-I/en",
+      "rawOutline": [
+        "1 Introduction",
+        "2 Scope and trends",
+        "3 Potential user and application trends",
+        "4 Usage scenarios of IMT-2030",
+        "5 Capabilities of IMT-2030",
+        "6 Future development framework and timeline"
+      ],
+      "rawExcerpt": "Recommendation ITU-R M.2160-0 (Nov 2023): Defines the official framework and overall objectives for IMT-2030 (6G), establishing 6 usage scenarios including Integrated AI and Communication and 15 capability dimensions.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "itu-r-m2516",
+      "code": "ITU-R M.2516-0",
+      "shortTitle": "2030 이후 미래 IMT 기술동향 보고서",
+      "officialTitle": "Future technology trends of terrestrial International Mobile Telecommunications systems towards 2030 and beyond",
+      "body": "ITU-R",
+      "docType": "Report",
+      "category": "itu-r",
+      "subCategory": "5.1 ITU-R 6G · IMT-2030 핵심",
+      "stratum": "itu-r-vision",
+      "release": "2022-11 (IMT-2030)",
+      "workingGroup": "ITU-R WP 5D",
+      "status": "In Force",
+      "priority": "P1",
+      "readingOrder": 2,
+      "summary": "M.2160 권고에 앞서 2022년 11월 발행된 기술동향 보고서. AI/ML 네이티브 무선 인터페이스, 지능형 네트워크 자동화, 분산/엣지 컴퓨팅, RIS, THz 등 6G 후보 기술 풀을 총망라한다.",
+      "whyItMatters": "읽기 순서 2순위. AI/ML, 지능형 네트워크, 자동화, 분산·엣지 컴퓨팅이 6G 후보 기술 맥락에서 어떻게 분류되는지 가장 먼저 참고하는 ITU-R Report다.",
+      "keyPillars": [
+        {
+          "title": "AI-Native Air Interface & RAN",
+          "detail": "E2E 학습 기반 송수신기, 시맨틱 통신, AI 기반 CSI/빔/자원 관리 기술 동향."
+        },
+        {
+          "title": "Distributed & Edge Computing Convergence",
+          "detail": "통신-컴퓨팅 융합(AI-RAN의 근간이 되는 엣지/분산 추론 구조)."
+        },
+        {
+          "title": "Enabling Radio Technologies",
+          "detail": "ISAC, RIS(Reconfigurable Intelligent Surfaces), Extreme MIMO, Sub-THz."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Emerging Services & Technology Drivers",
+          "summary": "AI 기반 서비스와 통신·센싱·컴퓨팅 융합 동인."
+        },
+        {
+          "section": "§5",
+          "title": "Technology Trends for Air Interface",
+          "summary": "AI/ML 기반 PHY/MAC 최적화 및 신규 파형·안테나 기술."
+        },
+        {
+          "section": "§6",
+          "title": "Technology Trends for Radio Access Network",
+          "summary": "RAN 자동화, 개방형/지능형 RAN 및 에너지 효율 기술."
+        }
+      ],
+      "keyTakeaways": [
+        "M.2160이 공식 비전(Framework)이라면, M.2516은 그 비전을 뒷받침하는 구체적 후보 기술 백서(Technology Trends)다."
+      ],
+      "upstream": [],
+      "downstream": [
+        "itu-r-m2160",
+        "tr-38-843"
+      ],
+      "related": [
+        "itu-t-y3172"
+      ],
+      "correlationNote": "M.2160 수립의 기술적 근거가 된 ITU-R 6G 후보 기술 동향 보고서.",
+      "portalUrl": "https://www.itu.int/pub/R-REP-M.2516",
+      "archiveUrl": "https://www.itu.int/pub/R-REP-M.2516-2022",
+      "rawOutline": [
+        "1-3 Scope & Motivations",
+        "4 Technology drivers",
+        "5 Air interface technology trends (incl. AI/ML)",
+        "6 Network and RAN architecture trends",
+        "7 Spectrum and sustainability considerations"
+      ],
+      "rawExcerpt": "Report ITU-R M.2516-0 (Nov 2022): Comprehensive survey of future technology trends towards 2030 and beyond, highlighting AI-native air interfaces, intelligent network automation, and distributed computing.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "itu-r-m2083",
+      "code": "ITU-R M.2083-0",
+      "shortTitle": "IMT-2020 (5G) 비전 권고",
+      "officialTitle": "IMT Vision – Framework and overall objectives of the future development of IMT for 2020 and beyond",
+      "body": "ITU-R",
+      "docType": "Recommendation",
+      "category": "itu-r",
+      "subCategory": "5.2 IMT-2020 전 단계 문서",
+      "stratum": "itu-r-vision",
+      "release": "2015-09 (IMT-2020)",
+      "workingGroup": "ITU-R WP 5D",
+      "status": "In Force",
+      "priority": "P2",
+      "summary": "5G(IMT-2020)의 3대 사용 시나리오(eMBB, URLLC, mMTC)와 8대 역량 지표를 정립한 역사적 비전 문서. 6G 비전(M.2160)이 이 구조에서 직계 진화했다.",
+      "whyItMatters": "M.2160의 6대 시나리오 및 15개 지표가 M.2083의 3대 시나리오·8개 지표에서 어떻게 확장되었는지 비교·대조할 때 반드시 본다.",
+      "keyPillars": [
+        {
+          "title": "eMBB / URLLC / mMTC Triangle",
+          "detail": "6G M.2160에서 확장·계승된 3대 기본 축."
+        },
+        {
+          "title": "8 IMT-2020 Capabilities",
+          "detail": "20Gbps Peak, 100Mbps User-experienced, 1ms Latency 등 5G 기준선."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Usage Scenarios (eMBB, URLLC, mMTC)",
+          "summary": "5G 서비스 트라이앵글 정의."
+        },
+        {
+          "section": "§5",
+          "title": "Capabilities of IMT-2020",
+          "summary": "8대 핵심 성능 목표 스파이더 차트."
+        }
+      ],
+      "keyTakeaways": [
+        "M.2083 → M.2410 → M.2411 → M.2412 → M.2150으로 이어진 IMT-2020 표준화 파이프라인이 그대로 IMT-2030(6G)에서도 반복된다."
+      ],
+      "upstream": [],
+      "downstream": [
+        "itu-r-m2160",
+        "itu-r-m2410",
+        "itu-r-m2411",
+        "itu-r-m2412",
+        "itu-r-m2150"
+      ],
+      "related": [],
+      "correlationNote": "IMT-2020(5G) 비전의 원형이자 M.2160(6G)의 직계 선행 권고.",
+      "portalUrl": "https://www.itu.int/rec/R-REC-M.2083/en",
+      "archiveUrl": "https://www.itu.int/rec/R-REC-M.2083-0-201509-I/en",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Usage scenarios",
+        "5 Capabilities of IMT-2020",
+        "6 Relationship with existing IMT"
+      ],
+      "rawExcerpt": "Recommendation ITU-R M.2083-0 (Sep 2015): Defines the IMT-2020 (5G) vision—eMBB, URLLC, and mMTC—which serves as the structural template for IMT-2030 (M.2160).",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "itu-r-m2410",
+      "code": "ITU-R M.2410-0",
+      "shortTitle": "IMT-2020 최소 성능 요구사항",
+      "officialTitle": "Minimum requirements related to technical performance for IMT-2020 radio interface(s)",
+      "body": "ITU-R",
+      "docType": "Report",
+      "category": "itu-r",
+      "subCategory": "5.2 IMT-2020 전 단계 문서",
+      "stratum": "itu-r-vision",
+      "release": "2017-11 (IMT-2020)",
+      "workingGroup": "ITU-R WP 5D",
+      "status": "In Force",
+      "priority": "P3",
+      "summary": "M.2083의 비전을 정량적 수치(Peak spectral efficiency, User plane latency, Mobility, Connection density 등)로 구체화한 IMT-2020 최소 기술 성능 요구사항 보고서.",
+      "whyItMatters": "6G M.2160 이후 2026~2027년 IMT-2030 최소 기술 성능 요구사항 문서가 어떻게 작성될지 정확히 예측할 수 있는 기준 템플릿이다.",
+      "keyPillars": [
+        {
+          "title": "Quantitative Radio KPIs",
+          "detail": "주파수 효율, 지연, 이동성(500km/h), 연결 밀도(10^6/km²), 에너지 효율 기준."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Technical Performance Requirements",
+          "summary": "13개 정량 평가 항목별 최소 합격 기준 정의."
+        }
+      ],
+      "keyTakeaways": [
+        "비전(M.2083) 다음 단계인 \"최소 성능 요구사항(M.2410)\"의 구조를 보여주며, AI-RAN 6G 성능 평가 기준 설계에 참고된다."
+      ],
+      "upstream": [
+        "itu-r-m2083"
+      ],
+      "downstream": [
+        "itu-r-m2411",
+        "itu-r-m2412"
+      ],
+      "related": [
+        "itu-r-m2160"
+      ],
+      "correlationNote": "IMT-2020 후보 무선 기술의 최소 합격선을 규정한 기술 요구사항 보고서.",
+      "portalUrl": "https://www.itu.int/pub/R-REP-M.2410",
+      "archiveUrl": "https://www.itu.int/pub/R-REP-M.2410-2017",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Technical performance requirements for IMT-2020"
+      ],
+      "rawExcerpt": "Report ITU-R M.2410-0 (Nov 2017): Establishes minimum quantitative technical performance requirements for IMT-2020 candidate radio interface technologies.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "itu-r-m2411",
+      "code": "ITU-R M.2411-0",
+      "shortTitle": "IMT-2020 제출 요구사항·평가기준",
+      "officialTitle": "Requirements, evaluation criteria and submission templates for the development of IMT-2020",
+      "body": "ITU-R",
+      "docType": "Report",
+      "category": "itu-r",
+      "subCategory": "5.2 IMT-2020 전 단계 문서",
+      "stratum": "itu-r-vision",
+      "release": "2017-11 (IMT-2020)",
+      "workingGroup": "ITU-R WP 5D",
+      "status": "In Force",
+      "priority": "P3",
+      "summary": "3GPP 등 외부 표준화 기구(Proponent)가 IMT-2020 후보 무선 인터페이스 기술(RIT/SRIT)을 제출할 때 따라야 하는 서비스/스펙트럼/기술 요구사항과 제출 템플릿을 정의한 문서.",
+      "whyItMatters": "6G 후보 기술(예: 3GPP 6G RAN)이 ITU-R에 제출될 때 거치는 공식 평가·제출 프로세스의 구조를 보여준다.",
+      "keyPillars": [
+        {
+          "title": "RIT / SRIT Submission Templates",
+          "detail": "후보 기술 특성 서술 양식 및 준수 체크리스트."
+        },
+        {
+          "title": "Evaluation Criteria",
+          "detail": "M.2410 요구사항을 충족하는지 판정하는 공식 평가 기준."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-5",
+          "title": "Evaluation Criteria & Submission Process",
+          "summary": "RIT/SRIT 제출 양식과 독립 평가 그룹(IEG) 심사 절차."
+        }
+      ],
+      "keyTakeaways": [
+        "M.2410(요구사항) - M.2411(제출/평가기준) - M.2412(평가방법론) 세트가 3GPP 기술을 공식 IMT 표준으로 승인받는 관문이다."
+      ],
+      "upstream": [
+        "itu-r-m2083",
+        "itu-r-m2410"
+      ],
+      "downstream": [
+        "itu-r-m2150"
+      ],
+      "related": [
+        "itu-r-m2412"
+      ],
+      "correlationNote": "IMT 후보 기술 제출 및 평가 기준을 정의한 절차 문서.",
+      "portalUrl": "https://www.itu.int/pub/R-REP-M.2411",
+      "archiveUrl": "https://www.itu.int/pub/R-REP-M.2411-2017",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Requirements & evaluation criteria",
+        "5 Submission templates"
+      ],
+      "rawExcerpt": "Report ITU-R M.2411-0 (Nov 2017): Defines submission templates, service/spectrum requirements, and evaluation criteria for IMT-2020 RIT/SRIT proposals.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "itu-r-m2412",
+      "code": "ITU-R M.2412-0",
+      "shortTitle": "IMT-2020 평가 가이드라인",
+      "officialTitle": "Guidelines for evaluation of radio interface technologies for IMT-2020",
+      "body": "ITU-R",
+      "docType": "Report",
+      "category": "itu-r",
+      "subCategory": "5.2 IMT-2020 전 단계 문서",
+      "stratum": "itu-r-vision",
+      "release": "2017-10 (IMT-2020)",
+      "workingGroup": "ITU-R WP 5D",
+      "status": "In Force",
+      "priority": "P3",
+      "summary": "M.2410 요구사항을 시뮬레이션·해석·인스펙션으로 검증하기 위한 채널 모델, 테스트 환경(Indoor Hotspot, Dense Urban, Rural, Urban Macro), 트래픽 모델 및 시뮬레이션 가이드라인.",
+      "whyItMatters": "3GPP RAN1의 AI/ML 시뮬레이션 평가(TR 38.843 등)에서도 채널·배치 환경 모델링 시 ITU-R M.2412 방법론과의 정합성이 중요하다.",
+      "keyPillars": [
+        {
+          "title": "Test Environments & Channel Models",
+          "detail": "eMBB/URLLC/mMTC 테스트 환경별 채널 파라미터와 안테나 구성."
+        },
+        {
+          "title": "Simulation vs Analytical vs Inspection",
+          "detail": "KPI 항목별 검증 방법론 구분."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4-7",
+          "title": "Evaluation Configurations & Channel Models",
+          "summary": "시스템 레벨/링크 레벨 시뮬레이션 파라미터."
+        }
+      ],
+      "keyTakeaways": [
+        "6G IMT-2030 평가 가이드라인 역시 M.2412의 체계를 기반으로 AI/ISAC 테스트 시나리오가 추가되는 형태로 제정될 예정이다."
+      ],
+      "upstream": [
+        "itu-r-m2083",
+        "itu-r-m2410"
+      ],
+      "downstream": [
+        "itu-r-m2150"
+      ],
+      "related": [
+        "itu-r-m2411",
+        "tr-38-843"
+      ],
+      "correlationNote": "IMT 무선 인터페이스 성능 평가 시뮬레이션 및 채널 모델 표준 가이드라인.",
+      "portalUrl": "https://www.itu.int/pub/R-REP-M.2412",
+      "archiveUrl": "https://www.itu.int/pub/R-REP-M.2412-2017",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Test environments",
+        "5 Evaluation methodologies",
+        "6 Channel models"
+      ],
+      "rawExcerpt": "Report ITU-R M.2412-0 (Oct 2017): Detailed evaluation guidelines, test environments, and channel models for assessing IMT-2020 candidate radio interfaces.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "itu-r-m2150",
+      "code": "ITU-R M.2150",
+      "shortTitle": "IMT-2020 지상 무선 인터페이스 상세 규격",
+      "officialTitle": "Detailed specifications of the terrestrial radio interfaces of International Mobile Telecommunications-2020 (IMT-2020)",
+      "body": "ITU-R",
+      "docType": "Recommendation",
+      "category": "itu-r",
+      "subCategory": "5.2 IMT-2020 전 단계 문서",
+      "stratum": "itu-r-vision",
+      "release": "IMT-2020 (Rel-15~18 Revisions)",
+      "workingGroup": "ITU-R WP 5D",
+      "status": "In Force",
+      "priority": "P3",
+      "summary": "평가·승인을 통과한 5G 지상 무선 인터페이스 상세 규격(3GPP 5G-SRIT / 5G-RIT 등)을 수록하고, 후속 리비전(-1, -2 등)을 통해 Rel-16/17/18 규격을 포괄하는 최종 권고.",
+      "whyItMatters": "ITU-R 표준화 파이프라인의 최종 산출물 형태를 보여주며, 3GPP TS 38 시리즈가 어떻게 ITU-R 공식 표준으로 등재되는지 확인할 수 있다.",
+      "keyPillars": [
+        {
+          "title": "Approved IMT-2020 RIT/SRIT",
+          "detail": "3GPP NR+LTE(5G-SRIT) 및 3GPP NR(5G-RIT) 등 공식 승인 규격 참조."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§4",
+          "title": "Specifications of IMT-2020 Radio Interfaces",
+          "summary": "3GPP 등 외부 SDO 규격으로의 트랜스포지션 링크."
+        }
+      ],
+      "keyTakeaways": [
+        "6G 역시 2030년경 IMT-2030 M.2150 후속 권고에 3GPP 6G NR/AI-RAN 규격이 최종 등재되는 수순을 밟는다."
+      ],
+      "upstream": [
+        "itu-r-m2083",
+        "itu-r-m2411",
+        "itu-r-m2412"
+      ],
+      "downstream": [],
+      "related": [
+        "tr-38-843"
+      ],
+      "correlationNote": "IMT-2020 무선 인터페이스 표준화 파이프라인의 최종 권고 문서.",
+      "portalUrl": "https://www.itu.int/rec/R-REC-M.2150/en",
+      "archiveUrl": "https://www.itu.int/rec/R-REC-M.2150/en",
+      "rawOutline": [
+        "1-3 Scope",
+        "4 Detailed specifications of IMT-2020 terrestrial radio interfaces"
+      ],
+      "rawExcerpt": "Recommendation ITU-R M.2150: Detailed specifications of approved terrestrial radio interfaces for IMT-2020, transposing 3GPP 5G NR specifications into ITU-R standards.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "itu-t-y3172",
+      "code": "ITU-T Y.3172",
+      "shortTitle": "미래 네트워크 ML 아키텍처 프레임워크",
+      "officialTitle": "Architectural framework for machine learning in future networks including IMT-2020",
+      "body": "ITU-T",
+      "docType": "Recommendation",
+      "category": "itu-t",
+      "subCategory": "ITU-T AI/ML 네트워크 아키텍처",
+      "stratum": "itu-t-ml",
+      "release": "2019-06 (SG13)",
+      "workingGroup": "ITU-T SG13",
+      "status": "In Force",
+      "priority": "P1",
+      "readingOrder": 7,
+      "summary": "미래 네트워크(IMT-2020 포함)에 머신러닝을 구조적으로 통합하기 위한 ITU-T SG13의 대표 아키텍처 권고. ML Pipeline(SRC/C/P/A/D), MLFO(Orchestrator), ML Sandbox 개념을 정의했다.",
+      "whyItMatters": "읽기 순서 7순위이자 핵심 구분 포인트! AI-RAN 논문·보고서에서 자주 인용되지만 ITU-R이 아니라 **ITU-T** 문서다. 3GPP NWDAF/OAM(TS 28.105)과 유사하게 ML Pipeline + MLFO + Sandbox 추상 계층을 제공해 네트워크 ML 아키텍처 관점을 보완한다.",
+      "keyPillars": [
+        {
+          "title": "ML Pipeline (SRC / C / P / A / D)",
+          "detail": "Data Source(SRC), Collector(C), Preprocessor(P), Model/Analytics(A), Distributor(D)로 구성된 표준 데이터/추론 파이프라인."
+        },
+        {
+          "title": "MLFO (ML Function Orchestrator)",
+          "detail": "다중 ML 파이프라인의 생성·모니터링·체이닝 및 Closed-loop 제어를 담당하는 오케스트레이션 계층."
+        },
+        {
+          "title": "ML Sandbox",
+          "detail": "실제 상용망(Underlay Network)에 배포하기 전에 ML 모델을 격리·훈련·검증하는 샌드박스 환경."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§6",
+          "title": "High-Level Architectural Framework",
+          "summary": "Management subsystem(MLFO)과 ML Pipeline(Underlay 연동) 구조."
+        },
+        {
+          "section": "§7",
+          "title": "ML Pipeline & ML Sandbox",
+          "summary": "데이터 수집-전처리-학습-배포 노드 분리 및 샌드박스 검증 절차.",
+          "highlight": "3GPP의 Pre-deployment testing(TS 28.105) 및 NWDAF MTLF/AnLF 개념과 비교 학습 시 인사이트가 크다."
+        },
+        {
+          "section": "§8",
+          "title": "Integration with IMT-2020 Networks",
+          "summary": "고수준 ML 오버레이가 언더레이 통신망(5G/6G)에 붙는 결합 패턴."
+        }
+      ],
+      "keyTakeaways": [
+        "절대 ITU-R 문서로 혼동하지 말 것: Y-시리즈는 ITU-T SG13 표준이다.",
+        "MLFO와 ML Sandbox 개념은 3GPP AI-RAN/OAM 아키텍처를 추상 계층에서 보완 설명할 때 표준 레퍼런스로 폭넓게 인용된다."
+      ],
+      "upstream": [
+        "itu-t-y3061"
+      ],
+      "downstream": [],
+      "related": [
+        "itu-r-m2160",
+        "itu-r-m2516",
+        "tr-38-745",
+        "ts-28-105",
+        "ts-23-288"
+      ],
+      "correlationNote": "ITU-R(비전) 및 3GPP(무선/코어 구현)와 달리 네트워크 내 ML 파이프라인·오케스트레이션(MLFO) 추상 아키텍처를 제공하는 ITU-T 권고.",
+      "portalUrl": "https://www.itu.int/rec/T-REC-Y.3172/en",
+      "archiveUrl": "https://www.itu.int/rec/T-REC-Y.3172-201906-I/en",
+      "rawOutline": [
+        "1-5 Scope, References, Definitions, Abbreviations",
+        "6 Architectural requirements for ML in future networks",
+        "7 Architectural framework (ML Pipeline, MLFO, ML Sandbox)",
+        "8 Integration into IMT-2020 and future networks",
+        "Appendix Use cases"
+      ],
+      "rawExcerpt": "Recommendation ITU-T Y.3172 (Jun 2019): Defines the architectural framework for machine learning in future networks including IMT-2020, introducing ML Pipelines, ML Function Orchestrator (MLFO), and ML Sandbox.",
+      "userNotes": [],
+      "completed": true,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    },
+    {
+      "id": "itu-t-y3061",
+      "code": "ITU-T Y.3061",
+      "shortTitle": "미래 네트워크/자율 네트워크 아키텍처",
+      "officialTitle": "Autonomous networks – Architecture framework (Future networks / IMT-2020 architecture & functional requirements context)",
+      "body": "ITU-T",
+      "docType": "Recommendation",
+      "category": "itu-t",
+      "subCategory": "ITU-T AI/ML 네트워크 아키텍처",
+      "stratum": "itu-t-ml",
+      "release": "2022-05 (SG13)",
+      "workingGroup": "ITU-T SG13",
+      "status": "In Force",
+      "priority": "P2",
+      "summary": "ITU-T SG13의 미래 네트워크 및 자율 네트워크(Autonomous Networks) 아키텍처 프레임워크 권고. 개방형 제어 루프(Exploratory Evolution, Real-time Responsive Experimentation)와 지식 기반 자율 동작 요구사항을 정의한다.",
+      "whyItMatters": "Y.3172와 함께 AI-RAN 조사에서 빈번히 인용되는 ITU-T 핵심 문서로, 지능형 자율 제어 루프와 미래 네트워크 기능 요구사항의 배경을 제공한다.",
+      "keyPillars": [
+        {
+          "title": "Autonomous Network Loops",
+          "detail": "진화형(Exploratory Evolution) 및 실시간 실험(Real-time Experimentation) 폐쇄 루프."
+        },
+        {
+          "title": "Knowledge Base & Awareness",
+          "detail": "지식 베이스와 동적 콘텍스트 인식을 통한 무인/자율 망 제어."
+        }
+      ],
+      "clauses": [
+        {
+          "section": "§6-7",
+          "title": "Functional Architecture & Requirements",
+          "summary": "자율 네트워크 구성요소, 지식 관리 및 동적 제어 루프."
+        }
+      ],
+      "keyTakeaways": [
+        "ITU-R 문서가 아닌 ITU-T SG13 권고임을 명확히 구분해야 하며, 공식 ITU-T 타이틀(Autonomous networks – Architecture framework)과 함께 미래 네트워크 기능 요구사항 맥락에서 참조한다."
+      ],
+      "upstream": [],
+      "downstream": [
+        "itu-t-y3172"
+      ],
+      "related": [
+        "tr-28-882",
+        "itu-r-m2160"
+      ],
+      "correlationNote": "Y.3172(ML 아키텍처)와 함께 미래·자율 네트워크의 제어 루프 및 기능 요구사항을 보완하는 ITU-T 권고.",
+      "portalUrl": "https://www.itu.int/rec/T-REC-Y.3061/en",
+      "archiveUrl": "https://www.itu.int/rec/T-REC-Y.3061-202205-I/en",
+      "rawOutline": [
+        "1-5 Scope, References, Definitions",
+        "6 Requirements for autonomous/future networks",
+        "7 Architecture framework and control loops",
+        "8 Security considerations"
+      ],
+      "rawExcerpt": "Recommendation ITU-T Y.3061: ITU-T SG13 architecture framework covering autonomous control loops, knowledge representation, and functional requirements for future networks including IMT-2020.",
+      "userNotes": [],
+      "completed": false,
+      "updatedAt": "2026-09-28T00:00:00Z"
+    }
+  ],
+  "logs": [
+    {
+      "id": "log-seed-1",
+      "timestamp": "2026-09-28T09:00:00Z",
+      "specId": "itu-r-m2160",
+      "action": "seed",
+      "title": "3GPP / ITU-R / ITU-T 45개 기준 규격 일괄 인덱싱 완료",
+      "detail": "3GPP Portal(2026-09-28) 기준 AI/ML TR 25개, TS 5개, NWDAF 6개, ITU-R 7개, ITU-T 2개 마크다운 위키 및 3D 상관관계 그래프 초기화."
+    },
+    {
+      "id": "log-seed-2",
+      "timestamp": "2026-09-28T09:05:00Z",
+      "specId": "tr-38-843",
+      "action": "correlate",
+      "title": "AI-RAN 계층별 읽기 경로 및 상관관계 링크 구축",
+      "detail": "ITU-R M.2160 → M.2516 → TR 38.843 → 38.743 → 38.744 → 38.745 → ITU-T Y.3172 계보 및 Cross-WG 의존성 연결."
+    },
+    {
+      "id": "log-seed-3",
+      "timestamp": "2026-09-28T09:10:00Z",
+      "specId": "tr-29-832",
+      "action": "correlate",
+      "title": "Rel-20 6G 프로토콜 및 코어/보안 Phase 2 추적 설정",
+      "detail": "Draft 문서(TR 29.832, TR 33.852) 및 Rel-20 Active 항목(38.745, 23.700-04, 23.700-83, 28.882, 33.785, 33.786) 변경 감시 등록."
+    }
+  ],
+  "processedDropFiles": []
+}

@@ -1,0 +1,33 @@
+{
+  "projectId": "1649381636177287906",
+  "title": "3GPP 6G & AI-RAN Research Wiki",
+  "deviceType": "DESKTOP",
+  "lastSyncTime": "2026-12-06T02:30:00Z",
+  "designSystem": {
+    "name": "assets/9645508119369409874",
+    "displayName": "Obsidian Research Atelier",
+    "colorMode": "DARK",
+    "primaryColor": "#5b8def",
+    "neutralColor": "#0e1117",
+    "headlineFont": "Geist",
+    "bodyFont": "IBM Plex Sans",
+    "labelFont": "JetBrains Mono",
+    "roundness": "ROUND_EIGHT"
+  },
+  "screens": {
+    "workspace-overview": {
+      "id": "bb8d09ef2e1e4f34b0f45cb5504eb128",
+      "label": "3GPP 6G · AI-RAN Wiki Workspace",
+      "sourceScreen": "projects/1649381636177287906/screens/bb8d09ef2e1e4f34b0f45cb5504eb128",
+      "width": 2560,
+      "height": 3682
+    },
+    "document-reader": {
+      "id": "f870806464f44d2c86ff98c1d52fad3b",
+      "label": "3GPP TR 38.843 · Document Reader",
+      "sourceScreen": "projects/1649381636177287906/screens/f870806464f44d2c86ff98c1d52fad3b",
+      "width": 2560,
+      "height": 4100
+    }
+  }
+}
