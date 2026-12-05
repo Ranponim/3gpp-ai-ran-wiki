@@ -358,6 +358,11 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
     `),
     legacyMeta: db.prepare("SELECT data FROM metadata WHERE key = 'legacy'"),
     saveLegacyMeta: db.prepare("INSERT INTO metadata (key, data) VALUES ('legacy', ?)"),
+    discoveryCursor: db.prepare("SELECT data FROM metadata WHERE key = 'discovery-cursor'"),
+    saveDiscoveryCursor: db.prepare(`
+      INSERT INTO metadata (key, data) VALUES ('discovery-cursor', ?)
+      ON CONFLICT (key) DO UPDATE SET data = excluded.data
+    `),
     legacyDocuments: db.prepare('SELECT * FROM documents WHERE legacy_json IS NOT NULL ORDER BY rowid'),
     readingDocument: db.prepare(`
       SELECT * FROM documents AS d
@@ -517,6 +522,14 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
         specs: statements.legacyDocuments.all().map((row) => ({ ...decode(row.legacy_json), ...readProgress(row) })),
         logs: statements.logs.all().map(({ data }) => decode(data)),
       }), 'BEGIN');
+    },
+
+    getDiscoveryCursor() {
+      return decode(statements.discoveryCursor.get()?.data);
+    },
+
+    setDiscoveryCursor(cursor) {
+      statements.saveDiscoveryCursor.run(encode(cursor));
     },
 
     upsertCandidate(candidate) {

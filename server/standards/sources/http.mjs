@@ -101,6 +101,7 @@ export function createOfficialRequester({
       const ceiling = Math.min(maxRequests, budgetInteger(limit, 'request limit', 0));
       return {
         cacheKey: requester,
+        get requests() { return requests; },
         get exhausted() { return requests >= ceiling; },
         get: (value, options) => requester.get(value, options, ceiling),
       };

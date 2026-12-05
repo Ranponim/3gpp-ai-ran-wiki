@@ -148,29 +148,46 @@ export async function collectEditions({
   const isTracked = ({ documentId, status, track, authority }) => status === 'admitted'
     && (track === 'legacy' || legacyIds.has(documentId) || tracks.has(track))
     && adapterFor(adapters, authority)?.listEditions;
+  const priorCursor = store.getDiscoveryCursor() ?? {};
+  const visitedAdapters = new Set();
+  const catalogues = [];
+  for (const [authority, adapter] of Object.entries(adapters)) {
+    if (!adapter.discover || visitedAdapters.has(adapter)) continue;
+    visitedAdapters.add(adapter);
+    for (const track of tracks) {
+      catalogues.push({ authority, adapter, track, key: JSON.stringify([authority, track]) });
+    }
+  }
   const hasTrackedDocuments = maxCandidates > 0 && [...known.values()].some(isTracked);
-  const reserved = hasTrackedDocuments ? Math.max(2, Math.ceil(maxRequests / 2)) : 0;
+  const alternate = hasTrackedDocuments && maxRequests > 0 && maxRequests <= 2 && catalogues.length > 0;
+  const catalogueTurn = alternate && priorCursor.catalogueTurn;
+  const reserved = hasTrackedDocuments && !catalogueTurn ? Math.max(2, Math.ceil(maxRequests / 2)) : 0;
   const catalogueRequester = requester.withLimit(Math.max(0, maxRequests - reserved));
   const catalogueOptions = { ...options, requester: catalogueRequester };
-
-  const visitedAdapters = new Set();
-  for (const [authority, adapter] of Object.entries(adapters)) {
-    if (catalogueRequester.exhausted) break;
-    if (visitedAdapters.has(adapter)) continue;
-    visitedAdapters.add(adapter);
-    for (const track of enabledTracks) {
-      let discovered;
-      try {
-        signal?.throwIfAborted();
-        discovered = await adapter.discover?.({
-          track, ...catalogueOptions, onError: (error) => report(authority, 'discover', error),
-        }) ?? [];
-      } catch (error) {
-        report(authority, 'discover', error);
-        continue;
-      }
-      for (const candidate of discovered) admit(candidate);
+  const continuations = { ...priorCursor.continuations };
+  let nextCatalogue = priorCursor.nextCatalogue;
+  const firstCatalogue = Math.max(0, catalogues.findIndex(({ key }) => key === nextCatalogue));
+  for (let offset = 0; offset < catalogues.length && !catalogueRequester.exhausted; offset += 1) {
+    const index = (firstCatalogue + offset) % catalogues.length;
+    const { authority, adapter, track, key } = catalogues[index];
+    nextCatalogue = catalogues[(index + 1) % catalogues.length].key;
+    try {
+      signal?.throwIfAborted();
+      const discovered = await adapter.discover({
+        track, ...catalogueOptions, continuation: continuations[key],
+        onContinuation: (next) => {
+          if (next == null) delete continuations[key];
+          else continuations[key] = next;
+        },
+        onError: (error) => report(authority, 'discover', error),
+      });
+      for (const candidate of discovered ?? []) admit(candidate);
+    } catch (error) {
+      report(authority, 'discover', error);
     }
+  }
+  if (catalogues.length > 0 && maxRequests > 0) {
+    store.setDiscoveryCursor({ catalogueTurn: alternate && !catalogueTurn, nextCatalogue, continuations });
   }
 
   const seenCitations = new Set();
@@ -203,23 +220,28 @@ export async function collectEditions({
     .sort((left, right) => (left.lastDiscoveryAt ?? -1) - (right.lastDiscoveryAt ?? -1)
       || Number(left.track === 'legacy') - Number(right.track === 'legacy'));
   const pending = [];
-  for (const { lastDiscoveryAt: _previousCheck, ...candidate } of tracked.slice(0, maxCandidates)) {
+  for (const { lastDiscoveryAt: _previousCheck, editionContinuation, ...candidate } of tracked.slice(0, maxCandidates)) {
     if (requester.exhausted) break;
     const { documentId, authority } = candidate;
     let editions;
     let officialMetadata;
+    let nextEditionSelector = editionContinuation;
     try {
       signal?.throwIfAborted();
       editions = await adapterFor(adapters, authority).listEditions(candidate, {
         ...options,
         previousEdition: (editionKey) => store.getEdition(documentId, editionKey),
+        continuation: editionContinuation,
+        onContinuation: (next) => { nextEditionSelector = next; },
         onError: (error) => report(authority, 'editions', error, documentId),
         onMetadata: (metadata) => { officialMetadata = metadata; },
       });
     } catch (error) {
       report(authority, 'editions', error, documentId);
     }
-    store.upsertCandidate({ ...candidate, ...officialMetadata, lastDiscoveryAt: checkedAt });
+    store.upsertCandidate({
+      ...candidate, ...officialMetadata, editionContinuation: nextEditionSelector, lastDiscoveryAt: checkedAt,
+    });
     if (!editions) continue;
 
     const storedEditions = new Map();

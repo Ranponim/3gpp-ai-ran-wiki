@@ -187,18 +187,36 @@ function orderedSelectors(landing, candidate, options) {
 export async function listEditions(candidate, options = {}) {
   const transport = withRequester(options);
   const landing = await readMarkup(candidate.sourceUrl, candidate.authority, transport);
-  if (!landing) return [];
+  if (!landing) {
+    transport.onContinuation?.(null);
+    return [];
+  }
+  const ordered = orderedSelectors(landing, candidate, transport);
+  const byId = new Map(ordered.map((selector) => [selector.productId, selector]));
+  const remaining = (transport.continuation ?? []).map((id) => byId.get(id)).filter(Boolean);
+  const selectors = remaining.length ? remaining : ordered;
   const editions = [];
-  for (const selector of orderedSelectors(landing, candidate, transport)) {
+  let continuation = null;
+  for (let index = 0; index < selectors.length; index += 1) {
+    const selector = selectors[index];
+    const before = transport.requester.requests;
     try {
       const edition = await readEdition(candidate, selector, transport);
       if (edition) editions.push(edition);
     } catch (error) {
-      if (error.code !== 'REQUEST_BUDGET' || editions.length === 0) throw error;
+      if (error.code !== 'REQUEST_BUDGET') throw error;
+      continuation = selectors.slice(index + 1).map(({ productId }) => productId);
+      if (transport.requester.requests > before) continuation.push(selector.productId);
+      else continuation.unshift(selector.productId);
+      if (editions.length === 0) {
+        transport.onContinuation?.(continuation);
+        throw error;
+      }
       transport.onError?.(error);
       break;
     }
   }
+  transport.onContinuation?.(continuation);
   return editions.sort((left, right) => compareDefaultEditions(right, left));
 }
 

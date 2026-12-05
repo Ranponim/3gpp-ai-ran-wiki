@@ -95,8 +95,12 @@ export async function discover({ track, workItems = defaultWorkItems, ...options
   if (track !== '6g') return [];
   const transport = withRequester(options);
   const candidates = new Map();
+  const start = Math.max(0, workItems.findIndex(({ id }) => id === transport.continuation));
   let failure;
-  for (const item of workItems) {
+  let nextWorkItem = null;
+  for (let index = start; index < workItems.length; index += 1) {
+    const item = workItems[index];
+    const before = transport.requester.requests;
     try {
       for (const candidate of await readWorkItem(item, transport)) {
         candidates.set(candidate.documentId, candidate);
@@ -105,9 +109,13 @@ export async function discover({ track, workItems = defaultWorkItems, ...options
       if (transport.signal?.aborted) transport.signal.throwIfAborted();
       failure ??= error;
       transport.onError?.(error);
-      if (error.code === 'REQUEST_BUDGET') break;
+      if (error.code === 'REQUEST_BUDGET') {
+        nextWorkItem = transport.requester.requests > before ? workItems[index + 1]?.id ?? null : item.id;
+        break;
+      }
     }
   }
+  transport.onContinuation?.(nextWorkItem);
   if (failure && candidates.size === 0 && !transport.onError) throw failure;
   return [...candidates.values()];
 }

@@ -394,6 +394,71 @@ test('collection rotates when the first document exhausts its request budget bef
   assert.deepEqual(second.jobs.map(({ edition }) => edition.documentId), ['ts-38-300']);
 });
 
+test('an ITU listing resumes at the next unvisited selector after the newest edition is unavailable', async (t) => {
+  const store = await openTestStore(t);
+  const current = 'R-REC-M.2150-2-202602-I';
+  const later = 'R-REC-M.2150-3-202610-I';
+  const candidate = {
+    documentId: 'itu-r-m2150', authority: 'ITU-R', code: 'ITU-R M.2150',
+    sourceUrl: legacyRecommendation, documentType: 'recommendation',
+    track: 'legacy', status: 'admitted', reason: 'Existing catalog',
+  };
+  store.upsertCandidate(candidate);
+  const listing = `
+    <tr><td><a href="/rec/${current}/en">M.2150-2 (02/2026)</a></td><td>In force</td></tr>
+    <tr><td><a href="/rec/${later}/en">M.2150-3 (10/2026)</a></td><td>Superseded</td></tr>`;
+  const selectors = [];
+  const fetchPage = async (url) => {
+    if (url === legacyRecommendation) return new Response(listing);
+    const product = new URL(url).pathname.split('/')[2];
+    selectors.push(product);
+    if (product === later) return new Response(null, { status: 404 });
+    return new Response(`<a href="/dms_pubrec/itu-r/rec/m/${product}!!PDF-E.pdf">PDF</a>`);
+  };
+  const collect = (now, maxRequests) => collectEditions({
+    store, now, fetchPage, enabledTracks: phaseOne, budget: { ...instantBudget, maxRequests },
+    adapters: { 'ITU-R': { ...ituAdapter, discover: async () => [] } },
+  });
+  const first = await collect(1000, 2);
+  assert.deepEqual(first.jobs, []);
+  assert.deepEqual(selectors, [later]);
+  const second = await collect(1001, 2);
+  assert.deepEqual(second.jobs.map(({ edition }) => edition.editionKey), [current]);
+  assert.deepEqual(selectors, [later, current]);
+  await collect(1002, 4);
+  assert.deepEqual(selectors.slice(2), [later, current]);
+});
+
+for (const maxRequests of [1, 2, 3]) {
+  test(`repeated collections with a request budget of ${maxRequests} reach both authorities and both 3GPP work items`, async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'standards-discovery-rotation-'));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const settings = { dbPath: join(directory, 'standards.sqlite'), rawDir: join(directory, 'raw') };
+    for (let round = 0; round < 12; round += 1) {
+      const store = openStandardsStore(settings);
+      try {
+        if (round === 0) store.upsertCandidate(nrOverview);
+        const result = await collectEditions({
+          store, fetchPage: fixtureFetch, enabledTracks: phaseOne, now: 1000 + round,
+          budget: { ...instantBudget, maxRequests },
+        });
+        assert.ok(result.requests <= maxRequests);
+      } finally {
+        store.close();
+      }
+    }
+    const store = openStandardsStore(settings);
+    try {
+      assert.equal(store.getCandidate('tr-38-960')?.track, '6g');
+      assert.equal(store.getCandidate('tr-22-870')?.track, '6g');
+      assert.equal(store.getCandidate('itu-r-m2576')?.track, '6g');
+      assert.ok(store.listJobs().some(({ edition }) => edition.documentId === 'ts-38-300'));
+    } finally {
+      store.close();
+    }
+  });
+}
+
 test('the collection request budget includes the original request and each followed redirect', async (t) => {
   const store = await openTestStore(t);
   const requests = [];
