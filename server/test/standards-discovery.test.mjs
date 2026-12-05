@@ -13,6 +13,11 @@ import { threeGppAdapter, SIX_G_WORK_ITEM } from '../standards/sources/3gpp.mjs'
 import { ituAdapter, IMT_2030_LIST } from '../standards/sources/itu.mjs';
 
 const archive = 'https://www.3gpp.org/ftp/Specs/archive/38_series/38.300/';
+const overviewLookup = 'https://www.3gpp.org/dynareport/38300.htm';
+const overviewDetails = 'https://portal.3gpp.org/desktopmodules/Specifications/SpecificationDetails.aspx?specificationId=3191';
+const requirementsLookup = 'https://www.3gpp.org/dynareport/22870.htm';
+const requirementsDetails = 'https://portal.3gpp.org/desktopmodules/Specifications/SpecificationDetails.aspx?specificationId=4374';
+const requirementsWorkItem = 'https://portal.3gpp.org/Specifications.aspx?WiUid=1050110&q=1';
 const report = 'https://www.itu.int/pub/R-REP-M.2576';
 const reportEdition = 'https://www.itu.int/pub/publications.aspx?lang=en&parent=R-REP-M.2576-2026';
 const pdfUrl = 'https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-M.2576-2026-PDF-E.pdf';
@@ -20,6 +25,9 @@ const legacyRecommendation = 'https://www.itu.int/rec/R-REC-M.2150/en';
 const phaseOne = ['6g'];
 const fixturePaths = new Map([
   [SIX_G_WORK_ITEM, '3gpp-6g-work-item.html'],
+  [requirementsWorkItem, '3gpp-6g-requirements-work-item.html'],
+  [overviewDetails, '3gpp-38300-details.html'],
+  [requirementsDetails, '3gpp-22870-details.html'],
   [archive, '3gpp-38300-archive.html'],
   [IMT_2030_LIST, 'itu-imt2030.html'],
   [report, 'itu-m2576.html'],
@@ -33,6 +41,8 @@ const instantBudget = { includeLegacy: false, hostIntervalMs: 0 };
 const noWait = { hostIntervalMs: 0 };
 
 async function fixtureFetch(url) {
+  const redirect = url === overviewLookup ? overviewDetails : url === requirementsLookup ? requirementsDetails : null;
+  if (redirect) return new Response(null, { status: 301, headers: { Location: redirect } });
   const path = fixturePaths.get(String(url));
   if (!path) return new Response(null, { status: 404 });
   const html = await readFile(new URL(`./fixtures/standards/${path}`, import.meta.url));
@@ -62,9 +72,9 @@ test('3GPP discovers linked 6G reports outside the seed even when the archive ha
   const options = { fetchPage: fixtureFetch, ...noWait };
   const candidates = await threeGppAdapter.discover({ track: '6g', ...options });
   assert.deepEqual(candidates.map(({ documentId }) => documentId), [
-    'tr-38-760-01', 'tr-38-760-02', 'tr-38-760-03', 'tr-38-760-04', 'tr-38-960',
+    'tr-38-760-01', 'tr-38-760-02', 'tr-38-760-03', 'tr-38-760-04', 'tr-38-960', 'tr-22-870',
   ]);
-  const report = candidates.at(-1);
+  const report = candidates.find(({ documentId }) => documentId === 'tr-38-960');
   assert.equal(ALL_SPECS.some(({ id }) => id === report.documentId), false);
   assert.equal(report.officialStatus, 'draft');
   assert.equal(report.plannedRelease, '20');
@@ -81,10 +91,11 @@ test('3GPP puts an archived draft in its official planned release and excludes d
       ? new Response('<a href="38960-090.zip">Draft</a><a href="38960-k00.zip">Approved</a><a href="38960d0a0.zip">Meeting draft</a>')
       : fixtureFetch(url),
   };
-  const candidate = (await threeGppAdapter.discover({ track: '6g', ...options })).at(-1);
+  const candidate = (await threeGppAdapter.discover({ track: '6g', ...options }))
+    .find(({ documentId }) => documentId === 'tr-38-960');
   const editions = await threeGppAdapter.listEditions(candidate, options);
   assert.deepEqual(editions.map(({ releaseKey, version, officialStatus }) => [releaseKey, version, officialStatus]), [
-    ['20', '20.0.0', 'study_report'], ['20', '0.9.0', 'draft'],
+    ['20', '20.0.0', 'draft'], ['20', '0.9.0', 'draft'],
   ]);
 });
 
@@ -94,12 +105,56 @@ test('3GPP uses the unpadded portal number for an official multipart archive', a
   const editions = await threeGppAdapter.listEditions(candidate, {
     ...noWait,
     fetchPage: async (url) => {
-      assert.equal(url, partArchive);
-      return new Response('<a href="38760-1-010.zip">38760-1-010.zip</a>');
+      if (url === partArchive) return new Response('<a href="38760-1-010.zip">38760-1-010.zip</a>');
+      return fixtureFetch(url);
     },
   });
   assert.equal(editions[0].documentId, 'tr-38-760-01');
   assert.equal(editions[0].downloadUrl, partArchive + '38760-1-010.zip');
+});
+
+test('the canonical 3GPP citation lookup resolves a 6G study outside the radio work item', async () => {
+  const seen = [];
+  const candidate = await resolveCitation({ authority: '3GPP', code: 'TR 22.870' }, {
+    ...noWait,
+    fetchPage: async (url) => { seen.push(url); return fixtureFetch(url); },
+  });
+  assert.equal(candidate?.documentId, 'tr-22-870');
+  assert.equal(candidate.title, 'Study on 6G Use Cases and Service Requirements');
+  assert.equal(candidate.sourceUrl, requirementsDetails);
+  assert.equal(classifyCandidate(candidate, phaseOne)?.track, '6g');
+  assert.deepEqual(seen, [requirementsLookup, requirementsDetails]);
+});
+
+test('3GPP uses authoritative withdrawal and leaves an archive-only status unknown', async () => {
+  const first = await threeGppAdapter.listEditions(nrOverview, {
+    ...noWait,
+    fetchPage: async (url) => {
+      const response = await fixtureFetch(url);
+      if (url !== overviewDetails) return response;
+      return new Response((await response.text()).replace('Under change control', 'Withdrawn under change control'));
+    },
+  });
+  assert.equal(first[0].officialStatus, 'withdrawn');
+  assert.equal(first[0].documentId, nrOverview.documentId);
+  const archiveOnly = await threeGppAdapter.listEditions(nrOverview, {
+    ...noWait,
+    fetchPage: (url) => url === archive ? fixtureFetch(url) : Promise.resolve(new Response(null, { status: 404 })),
+  });
+  assert.equal(archiveOnly[0].officialStatus, 'unknown');
+});
+
+test('a 3GPP archive branch without a verified status stays unknown despite global change control', async () => {
+  const editions = await threeGppAdapter.listEditions(nrOverview, {
+    ...noWait,
+    fetchPage: async (url) => {
+      const response = await fixtureFetch(url);
+      if (url !== overviewDetails) return response;
+      return new Response((await response.text()).replace('>Release 19</span>', '>Release 17</span>'));
+    },
+  });
+  assert.equal(editions.find(({ version }) => version === '19.4.0').officialStatus, 'unknown');
+  assert.equal(editions.find(({ version }) => version === '18.11.0').officialStatus, 'active');
 });
 
 test('ITU follows a dated report link and selects the supported English PDF', async () => {
@@ -264,6 +319,81 @@ test('first collection queues the latest release, then tracks each branch head a
   assert.equal(store.listJobs().length, 3);
 });
 
+test('first acquisition takes the newest official date before the status-aware default', async (t) => {
+  const store = await openTestStore(t);
+  const current = 'R-REC-M.2150-2-202602-I';
+  const later = 'R-REC-M.2150-3-202610-I';
+  const candidate = {
+    documentId: 'itu-r-m2150', authority: 'ITU-R', code: 'ITU-R M.2150',
+    sourceUrl: legacyRecommendation, documentType: 'recommendation',
+    track: 'legacy', status: 'admitted', reason: 'Existing catalog',
+  };
+  store.upsertCandidate(candidate);
+  const listing = `
+    <tr><td><a href="/rec/${current}/en">M.2150-2 (02/2026)</a></td><td>In force</td></tr>
+    <tr><td><a href="/rec/${later}/en">M.2150-3 (10/2026)</a></td><td>Superseded</td></tr>`;
+  const fetchPage = async (url) => {
+    if (url === legacyRecommendation) return new Response(listing);
+    const product = new URL(url).pathname.split('/')[2];
+    return new Response(`<a href="/dms_pubrec/itu-r/rec/m/${product}!!PDF-E.pdf">PDF</a>`);
+  };
+  const collect = (now) => collectEditions({
+    store, now, fetchPage, enabledTracks: phaseOne, budget: { ...instantBudget, maxRequests: 2 },
+    adapters: { 'ITU-R': { ...ituAdapter, discover: async () => [] } },
+  });
+  const first = await collect(1000);
+  assert.deepEqual(first.jobs.map(({ edition }) => edition.editionKey), [later]);
+  const second = await collect(1001);
+  assert.deepEqual(second.jobs.map(({ edition }) => edition.editionKey), [current]);
+});
+
+test('collection retains partial editions and rotates past an expensive source across runs', async (t) => {
+  const store = await openTestStore(t);
+  const [candidate] = await ituAdapter.discover({ track: '6g', fetchPage: fixtureFetch, ...noWait });
+  store.upsertCandidate({ ...candidate, track: '6g', status: 'admitted' });
+  store.upsertCandidate(nrOverview);
+  const fetchPage = async (url) => {
+    if (url === report) {
+      const html = await (await fixtureFetch(url)).text();
+      return new Response(html + '<tr><td><a href="/pub/R-REP-M.2576-2025">M.2576-1 (02/2025)</a></td><td>Superseded</td></tr>');
+    }
+    return fixtureFetch(url);
+  };
+  const collect = (now) => collectEditions({
+    store, now, fetchPage, enabledTracks: phaseOne, budget: { ...instantBudget, maxRequests: 2 },
+    adapters: {
+      'ITU-R': { ...ituAdapter, discover: async () => [] },
+      '3GPP': { ...threeGppAdapter, discover: async () => [] },
+    },
+  });
+  const first = await collect(1000);
+  assert.deepEqual(first.jobs.map(({ edition }) => edition.documentId), ['itu-r-m2576']);
+  assert.equal(first.requests, 2);
+  assert.equal(store.getCandidate('itu-r-m2576').lastDiscoveryAt, 1000);
+  const second = await collect(1001);
+  assert.deepEqual(second.jobs.map(({ edition }) => edition.documentId), ['ts-38-300']);
+  assert.equal(second.requests, 2);
+});
+
+test('collection rotates when the first document exhausts its request budget before yielding an edition', async (t) => {
+  const store = await openTestStore(t);
+  const [candidate] = await ituAdapter.discover({ track: '6g', fetchPage: fixtureFetch, ...noWait });
+  store.upsertCandidate({ ...candidate, track: '6g', status: 'admitted' });
+  store.upsertCandidate(nrOverview);
+  const collect = (now) => collectEditions({
+    store, now, fetchPage: fixtureFetch, enabledTracks: phaseOne, budget: { ...instantBudget, maxRequests: 1 },
+    adapters: {
+      'ITU-R': { ...ituAdapter, discover: async () => [] },
+      '3GPP': { ...threeGppAdapter, discover: async () => [] },
+    },
+  });
+  const first = await collect(1000);
+  assert.deepEqual(first.jobs, []);
+  assert.equal(store.getCandidate('itu-r-m2576').lastDiscoveryAt, 1000);
+  const second = await collect(1001);
+  assert.deepEqual(second.jobs.map(({ edition }) => edition.documentId), ['ts-38-300']);
+});
+
 test('the collection request budget includes the original request and each followed redirect', async (t) => {
   const store = await openTestStore(t);
   const requests = [];
@@ -278,6 +408,16 @@ test('the collection request budget includes the original request and each follo
   });
   assert.deepEqual(requests, [SIX_G_WORK_ITEM]);
   assert.ok(errors.some(({ code }) => code === 'REQUEST_BUDGET'));
+});
+
+test('catalog scans reserve requests for already admitted documents', async (t) => {
+  const store = await openTestStore(t);
+  store.upsertCandidate(nrOverview);
+  const result = await collectEditions({
+    store, fetchPage: fixtureFetch, enabledTracks: phaseOne, budget: { ...instantBudget, maxRequests: 2 },
+  });
+  assert.equal(result.requests, 2);
+  assert.deepEqual(result.jobs.map(({ edition }) => edition.documentId), ['ts-38-300']);
 });
 
 test('direct ITU edition listing shares the request budget between selectors', async () => {
@@ -301,6 +441,7 @@ test('download rejects unapproved initial URLs and redirects before issuing thei
     return new Response(null, { status: 302, headers: { Location: 'https://www.itu.int.evil.invalid/source.pdf' } });
   };
   await assert.rejects(downloadEdition({ ...pdf, downloadUrl: 'https://itu.int:444/a.pdf' }, { fetchPage, ...noWait }), { code: 'UNAPPROVED_SOURCE' });
+  await assert.rejects(downloadEdition({ ...pdf, downloadUrl: 'blob:https://www.itu.int/package.pdf' }, { fetchPage, ...noWait }), { code: 'UNAPPROVED_SOURCE' });
   await assert.rejects(downloadEdition(pdf, { fetchPage, ...noWait }), { code: 'UNAPPROVED_SOURCE' });
   assert.deepEqual(attempted, [pdfUrl]);
 });

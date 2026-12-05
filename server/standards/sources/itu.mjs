@@ -1,4 +1,4 @@
-import { compareDefaultEditions, documentIdFor } from '../identity.mjs';
+import { compareDefaultEditions, compareEditions, documentIdFor } from '../identity.mjs';
 import { cells, links, officialUrl, readMarkup, rows, sourceError, textContent, withRequester } from './http.mjs';
 
 export const IMT_2030_LIST = 'https://www.itu.int/en/ITU-R/study-groups/rsg5/rwp5d/imt-2030/Pages/submission-eval.aspx';
@@ -170,14 +170,34 @@ async function readEdition(candidate, selector, options) {
   };
 }
 
+function orderedSelectors(landing, candidate, options) {
+  const chronological = editionSelectors(landing, candidate)
+    .map((selector) => ({ ...selector, authority: candidate.authority, releaseKey: selector.editionDate }))
+    .sort((left, right) => compareEditions(right, left));
+  if (!chronological.some((selector) => options.previousEdition?.(selector.productId))) {
+    return chronological;
+  }
+  const defaultEdition = chronological.reduce((best, selector) =>
+    compareDefaultEditions(selector, best) > 0 ? selector : best);
+  const preferred = [...new Set([chronological[0], defaultEdition])];
+  const unseen = preferred.filter((selector) => !options.previousEdition(selector.productId));
+  return [...new Set([...unseen, ...preferred, ...chronological])];
+}
+
 export async function listEditions(candidate, options = {}) {
   const transport = withRequester(options);
   const landing = await readMarkup(candidate.sourceUrl, candidate.authority, transport);
   if (!landing) return [];
   const editions = [];
-  for (const selector of editionSelectors(landing, candidate)) {
-    const edition = await readEdition(candidate, selector, transport);
-    if (edition) editions.push(edition);
+  for (const selector of orderedSelectors(landing, candidate, transport)) {
+    try {
+      const edition = await readEdition(candidate, selector, transport);
+      if (edition) editions.push(edition);
+    } catch (error) {
+      if (error.code !== 'REQUEST_BUDGET' || editions.length === 0) throw error;
+      transport.onError?.(error);
+      break;
+    }
   }
   return editions.sort((left, right) => compareDefaultEditions(right, left));
 }

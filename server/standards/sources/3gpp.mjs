@@ -1,10 +1,17 @@
 import { compareDefaultEditions, documentIdFor } from '../identity.mjs';
-import { cells, links, officialUrl, readMarkup, rows, sourceError, withRequester } from './http.mjs';
+import { cells, links, officialUrl, readMarkup, rows, sourceError, textContent, withRequester } from './http.mjs';
 
-export const SIX_G_WORK_ITEM = 'https://portal.3gpp.org/Specifications.aspx?WiUid=1080072&q=1';
-const workItemDetails = 'https://portal.3gpp.org/desktopmodules/WorkItem/WorkItemDetails.aspx?workitemId=1080072';
-// The official details page identifies FS_6G_Radio as a Rel-20 work item.
-const plannedRelease = '20';
+const portal = 'https://portal.3gpp.org';
+const resultsPage = (id) => `${portal}/Specifications.aspx?WiUid=${id}&q=1`;
+const workItemPage = (id) => `${portal}/desktopmodules/WorkItem/WorkItemDetails.aspx?workitemId=${id}`;
+export const SIX_G_WORK_ITEM = resultsPage('1080072');
+// The official work item records identify FS_6G_Radio and FS_6G_REQ as Release 20 studies.
+const defaultWorkItems = [
+  { id: '1080072', plannedRelease: '20' },
+  { id: '1050110', plannedRelease: '20' },
+];
+const metadataByRequester = new WeakMap();
+const metadataCacheLimit = 100;
 
 function specNumber(code) {
   return String(code).trim().match(/^(?:3GPP\s+)?(TR|TS)\s+(\d{2})\.(\d[\dA-Z]{2})(?:-([\dA-Z]{1,2}))?$/i);
@@ -30,7 +37,7 @@ function archiveUrlFor(candidate) {
 
 function statusFor(value) {
   if (/withdrawn/i.test(value)) return 'withdrawn';
-  if (/under change control/i.test(value)) return 'active';
+  if (/under change control|\bUCC\b/i.test(value)) return 'active';
   if (/draft/i.test(value)) return 'draft';
   return undefined;
 }
@@ -56,34 +63,114 @@ export function candidateFromLegacy(spec) {
   });
 }
 
-function detailUrl(row) {
+function detailUrl(row, listingUrl) {
   // Portal renders the detail action as an onclick on an image inside the spec row.
   const path = row.match(/\/desktopmodules\/Specifications\/SpecificationDetails\.aspx\?specificationId=\d+/i)?.[0];
-  return path ? new URL(path, SIX_G_WORK_ITEM).href : SIX_G_WORK_ITEM;
+  return path ? new URL(path, listingUrl).href : listingUrl;
 }
 
-export async function discover({ track, ...options }) {
-  if (track !== '6g') return [];
-  const page = await readMarkup(SIX_G_WORK_ITEM, '3GPP', options);
-  if (!page) throw sourceError('SOURCE_MARKUP', '3GPP 6G work-item listing is unavailable');
-  const candidates = new Map();
+async function readWorkItem({ id, plannedRelease }, options) {
+  if (!/^\d+$/.test(id)) throw new TypeError('3GPP work-item ID must be numeric');
+  const listingUrl = resultsPage(id);
+  const page = await readMarkup(listingUrl, '3GPP', options);
+  if (!page) throw sourceError('SOURCE_MARKUP', `3GPP work-item listing ${id} is unavailable`);
+  const candidates = [];
   for (const row of rows(page.html)) {
     const [number, kind, title, status] = cells(row);
     const candidate = candidateFor(`${kind} ${number}`, {
       title, officialStatus: statusFor(status), plannedRelease,
-      sourceUrl: detailUrl(row),
-      reason: 'Linked from the official 3GPP 6G Radio work item 1080072',
-      scopeEvidence: { kind: 'work-item', url: SIX_G_WORK_ITEM, detailsUrl: workItemDetails, track: '6g' },
+      sourceUrl: detailUrl(row, listingUrl),
+      reason: `Linked from official 3GPP 6G work item ${id}`,
+      scopeEvidence: { kind: 'work-item', url: listingUrl, detailsUrl: workItemPage(id), track: '6g' },
     });
-    if (candidate) candidates.set(candidate.documentId, candidate);
+    if (candidate) candidates.push(candidate);
   }
-  if (!candidates.size && !/\b0 specifications found\b/i.test(page.html)) {
-    throw sourceError('SOURCE_MARKUP', '3GPP work-item listing has no recognized specification rows');
+  if (candidates.length === 0 && !/\b0 specifications found\b/i.test(page.html)) {
+    throw sourceError('SOURCE_MARKUP', `3GPP work-item listing ${id} has no recognized specification rows`);
   }
+  return candidates;
+}
+
+export async function discover({ track, workItems = defaultWorkItems, ...options }) {
+  if (track !== '6g') return [];
+  const transport = withRequester(options);
+  const candidates = new Map();
+  let failure;
+  for (const item of workItems) {
+    try {
+      for (const candidate of await readWorkItem(item, transport)) {
+        candidates.set(candidate.documentId, candidate);
+      }
+    } catch (error) {
+      if (transport.signal?.aborted) transport.signal.throwIfAborted();
+      failure ??= error;
+      transport.onError?.(error);
+      if (error.code === 'REQUEST_BUDGET') break;
+    }
+  }
+  if (failure && candidates.size === 0 && !transport.onError) throw failure;
   return [...candidates.values()];
 }
 
-function editionFromLink(candidate, href, finalUrl) {
+function detailField(html, id) {
+  const match = html.match(new RegExp(`<span\\b[^>]*\\bid=["']${id}["'][^>]*>([\\s\\S]*?)</span>`, 'i'));
+  return match ? textContent(match[1]) : '';
+}
+
+function detailPageUrl(candidate) {
+  const existing = officialUrl(candidate.sourceUrl, '3GPP');
+  if (existing?.hostname === 'portal.3gpp.org' && /\/SpecificationDetails\.aspx$/i.test(existing.pathname)) {
+    return existing.href;
+  }
+  const [series, number, part] = digitsFor(candidate);
+  const compact = `${series}${number}${part ? `-${part}` : ''}`;
+  return `https://www.3gpp.org/dynareport/${compact}.htm`;
+}
+
+async function readMetadata(candidate, options) {
+  const page = await readMarkup(detailPageUrl(candidate), '3GPP', options);
+  if (!page) return null;
+  const number = detailField(page.html, 'referenceVal');
+  const type = detailField(page.html, 'typeVal').match(/\((TS|TR)\)/i)?.[1];
+  const title = detailField(page.html, 'titleVal');
+  if (threeGppDocumentId(`${type} ${number}`) !== candidate.documentId || !title) return null;
+  const status = statusFor(detailField(page.html, 'statusVal'));
+  const release = detailField(page.html, 'initialPlannedReleaseVal').match(/\b(?:Release |Rel-)(\d+)\b/i)?.[1];
+  const releaseStatuses = {};
+  const labels = page.html.matchAll(/<span\b[^>]*\bid=["'][^"']*_lblReleaseName["'][^>]*>\s*Release\s+(\d+)\s*<\/span>\s*<span\b[^>]*\bid=["'][^"']*_lblStatus["'][^>]*>([\s\S]*?)<\/span>/gi);
+  for (const [, branch, label] of labels) {
+    const branchStatus = statusFor(textContent(label));
+    if (branchStatus) releaseStatuses[branch] = branchStatus;
+  }
+  return {
+    title, sourceUrl: page.finalUrl, releaseStatuses,
+    ...(status && { officialStatus: status }),
+    ...(release && { plannedRelease: release }),
+  };
+}
+
+async function metadataFor(candidate, options) {
+  const cacheKey = options.requester.cacheKey ?? options.requester;
+  let cache = metadataByRequester.get(cacheKey);
+  if (!cache) {
+    cache = new Map();
+    metadataByRequester.set(cacheKey, cache);
+  }
+  const { documentId } = candidate;
+  if (cache.has(documentId)) return cache.get(documentId);
+  let metadata;
+  try {
+    metadata = await readMetadata(candidate, options);
+  } catch (error) {
+    if (options.signal?.aborted) options.signal.throwIfAborted();
+    options.onError?.(error);
+    return null;
+  }
+  if (cache.size < metadataCacheLimit) cache.set(documentId, metadata);
+  return metadata;
+}
+
+function editionFromLink(candidate, href, finalUrl, previousEdition) {
   const url = officialUrl(href, candidate.authority, finalUrl);
   if (!url) return null;
   const directory = new URL('.', finalUrl).pathname.toLowerCase();
@@ -100,9 +187,12 @@ function editionFromLink(candidate, href, finalUrl) {
   const version = numbers.join('.');
   const draft = numbers[0] < 3;
   const releaseKey = draft ? candidate.plannedRelease ?? 'draft' : String(numbers[0]);
-  const officialStatus = candidate.officialStatus === 'withdrawn' ? 'withdrawn'
-    : draft ? 'draft'
-      : candidate.documentType === 'tr' || /^TR\s/i.test(candidate.code) ? 'study_report' : 'active';
+  const branchStatus = candidate.releaseStatuses?.[releaseKey];
+  const specStatus = candidate.plannedRelease === releaseKey ? candidate.officialStatus : null;
+  const observed = branchStatus ?? specStatus;
+  let officialStatus = candidate.officialStatus === 'withdrawn' || observed === 'withdrawn' ? 'withdrawn'
+    : draft ? 'draft' : observed ?? previousEdition?.(version)?.officialStatus ?? 'unknown';
+  if (officialStatus === 'active' && candidate.documentType === 'tr') officialStatus = 'study_report';
   return {
     ...candidate, editionKey: version, releaseKey, version, officialStatus, downloadUrl: url.href,
     filename, format: 'zip', language: 'en',
@@ -118,10 +208,13 @@ export async function listEditions(candidate, options = {}) {
   if (!page && part?.length === 1) {
     page = await readMarkup(sourceUrl.replace(/-(\w)\/$/, '-0$1/'), '3GPP', transport);
   }
+  const metadata = await metadataFor(candidate, transport);
+  if (metadata) transport.onMetadata?.(metadata);
   if (!page) return [];
+  const documentedCandidate = { ...candidate, ...metadata };
   const editions = new Map();
   for (const { href } of links(page.html)) {
-    const edition = editionFromLink(candidate, href, page.finalUrl);
+    const edition = editionFromLink(documentedCandidate, href, page.finalUrl, transport.previousEdition);
     if (edition) editions.set(edition.editionKey, edition);
   }
   return [...editions.values()].sort((left, right) => compareDefaultEditions(right, left));
@@ -131,16 +224,19 @@ export async function resolveCitation({ code }, options = {}) {
   const candidate = candidateFor(code);
   if (!candidate) return null;
   const transport = withRequester(options);
-  let workItem;
-  try {
-    workItem = await discover({ ...transport, track: '6g' });
-  } catch (error) {
-    if (!['SOURCE_HTTP', 'SOURCE_MARKUP'].includes(error.code)) throw error;
-  }
-  const workItemMatch = workItem?.find(({ documentId }) => documentId === candidate.documentId);
-  if (workItemMatch) return workItemMatch;
+  const metadata = await metadataFor(candidate, transport);
+  if (metadata) return { ...candidate, ...metadata, reason: 'Verified in the official 3GPP specification portal' };
   const editions = await listEditions(candidate, transport);
   return editions.length ? { ...candidate, officialStatus: editions[0].officialStatus } : null;
 }
 
-export const threeGppAdapter = { discover, listEditions, resolveCitation, candidateFromLegacy };
+export function createThreeGppAdapter({ workItems = defaultWorkItems } = {}) {
+  return {
+    discover: (options) => discover({ ...options, workItems }),
+    listEditions,
+    resolveCitation,
+    candidateFromLegacy,
+  };
+}
+
+export const threeGppAdapter = createThreeGppAdapter();

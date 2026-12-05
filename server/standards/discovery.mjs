@@ -1,4 +1,4 @@
-import { compareDefaultEditions, compareEditions, documentIdFor } from './identity.mjs';
+import { compareDefaultEditions, compareEditions, compareReleases, documentIdFor } from './identity.mjs';
 import { threeGppAdapter, threeGppDocumentId } from './sources/3gpp.mjs';
 import { ituAdapter } from './sources/itu.mjs';
 import { budgetInteger, createOfficialRequester, officialUrl, sourceError } from './sources/http.mjs';
@@ -48,15 +48,29 @@ function editionIdentity({ documentId, editionKey }) {
   return JSON.stringify([documentId, editionKey]);
 }
 
-function branchHeads(editions, hasPrevious, authority) {
-  const bestFirst = [...editions].sort((left, right) => compareDefaultEditions(right, left));
-  if (!hasPrevious || authority !== '3GPP') return bestFirst.slice(0, 1);
-  const heads = new Map();
-  for (const edition of bestFirst) {
-    const head = heads.get(edition.releaseKey);
-    if (!head || compareEditions(edition, head) > 0) heads.set(edition.releaseKey, edition);
+function chronologicalOrder(left, right) {
+  if (left.authority === '3GPP' && right.authority === '3GPP') {
+    const unpublishedRelease = Number(left.releaseKey === 'draft') - Number(right.releaseKey === 'draft');
+    return -unpublishedRelease || compareReleases(left, right) || compareEditions(left, right);
   }
-  return [...heads.values()];
+  return compareEditions(left, right);
+}
+
+function editionsToTrack(editions, hasPrevious, authority) {
+  const byDate = [...editions].sort((left, right) => chronologicalOrder(right, left));
+  if (!hasPrevious || byDate.length === 0) return byDate.slice(0, 1);
+  const defaultEdition = byDate.reduce((best, edition) =>
+    compareDefaultEditions(edition, best) > 0 ? edition : best);
+  const selected = new Set([byDate[0], defaultEdition]);
+  if (authority === '3GPP') {
+    const releases = new Set();
+    for (const edition of byDate) {
+      if (releases.has(edition.releaseKey)) continue;
+      releases.add(edition.releaseKey);
+      selected.add(edition);
+    }
+  }
+  return [...selected];
 }
 
 function citationPlaceholder(citation, authority, documentId) {
@@ -76,7 +90,7 @@ export async function collectEditions({
 }) {
   const {
     includeLegacy = true, maxCandidates = 100, maxCitations = 50, maxDownloads = 20,
-    maxRechecks = 4, recheckAfterMs = 7 * day, maxPageBytes,
+    maxRechecks = 4, recheckAfterMs = 7 * day, maxPageBytes, maxRequests = 200,
   } = budget;
   budgetInteger(maxCandidates, 'maxCandidates', 0);
   budgetInteger(maxCitations, 'maxCitations', 0);
@@ -130,15 +144,27 @@ export async function collectEditions({
     }
   }
 
+  const tracks = new Set(enabledTracks);
+  const isTracked = ({ documentId, status, track, authority }) => status === 'admitted'
+    && (track === 'legacy' || legacyIds.has(documentId) || tracks.has(track))
+    && adapterFor(adapters, authority)?.listEditions;
+  const hasTrackedDocuments = maxCandidates > 0 && [...known.values()].some(isTracked);
+  const reserved = hasTrackedDocuments ? Math.max(2, Math.ceil(maxRequests / 2)) : 0;
+  const catalogueRequester = requester.withLimit(Math.max(0, maxRequests - reserved));
+  const catalogueOptions = { ...options, requester: catalogueRequester };
+
   const visitedAdapters = new Set();
   for (const [authority, adapter] of Object.entries(adapters)) {
+    if (catalogueRequester.exhausted) break;
     if (visitedAdapters.has(adapter)) continue;
     visitedAdapters.add(adapter);
     for (const track of enabledTracks) {
       let discovered;
       try {
         signal?.throwIfAborted();
-        discovered = await adapter.discover?.({ track, ...options }) ?? [];
+        discovered = await adapter.discover?.({
+          track, ...catalogueOptions, onError: (error) => report(authority, 'discover', error),
+        }) ?? [];
       } catch (error) {
         report(authority, 'discover', error);
         continue;
@@ -157,10 +183,14 @@ export async function collectEditions({
     const previous = known.get(documentId);
     if (previous?.status === 'admitted') continue;
     let candidate;
-    try {
-      candidate = await resolveCitation(citation, { adapters, ...options });
-    } catch (error) {
-      report(authority, 'citation', error, documentId);
+    if (!catalogueRequester.exhausted) {
+      try {
+        candidate = await resolveCitation(citation, {
+          adapters, ...catalogueOptions, onError: (error) => report(authority, 'citation', error, documentId),
+        });
+      } catch (error) {
+        report(authority, 'citation', error, documentId);
+      }
     }
     if (candidate) admit(candidate);
     else if (!previous) {
@@ -169,28 +199,27 @@ export async function collectEditions({
     }
   }
 
-  const tracks = new Set(enabledTracks);
-  const tracked = [...known.values()]
-    .filter(({ documentId, status, track, authority }) => status === 'admitted'
-      && (track === 'legacy' || legacyIds.has(documentId) || tracks.has(track))
-      && adapterFor(adapters, authority)?.listEditions)
+  const tracked = [...known.values()].filter(isTracked)
     .sort((left, right) => (left.lastDiscoveryAt ?? -1) - (right.lastDiscoveryAt ?? -1)
       || Number(left.track === 'legacy') - Number(right.track === 'legacy'));
   const pending = [];
   for (const { lastDiscoveryAt: _previousCheck, ...candidate } of tracked.slice(0, maxCandidates)) {
+    if (requester.exhausted) break;
     const { documentId, authority } = candidate;
     let editions;
+    let officialMetadata;
     try {
       signal?.throwIfAborted();
       editions = await adapterFor(adapters, authority).listEditions(candidate, {
         ...options,
         previousEdition: (editionKey) => store.getEdition(documentId, editionKey),
+        onError: (error) => report(authority, 'editions', error, documentId),
+        onMetadata: (metadata) => { officialMetadata = metadata; },
       });
     } catch (error) {
       report(authority, 'editions', error, documentId);
-      if (error.code === 'REQUEST_BUDGET') break;
     }
-    store.upsertCandidate({ ...candidate, lastDiscoveryAt: checkedAt });
+    store.upsertCandidate({ ...candidate, ...officialMetadata, lastDiscoveryAt: checkedAt });
     if (!editions) continue;
 
     const storedEditions = new Map();
@@ -201,7 +230,7 @@ export async function collectEditions({
       store.refreshEdition(edition);
     }
     const available = editions.filter(({ sourceAvailable }) => sourceAvailable !== false);
-    for (const edition of branchHeads(available, storedEditions.size > 0, authority)) {
+    for (const edition of editionsToTrack(available, storedEditions.size > 0, authority)) {
       const previous = storedEditions.get(edition.editionKey);
       const oldUrl = previous?.lastResult?.downloadUrl ?? previous?.downloadUrl;
       const changed = previous && (previous.sourceAvailable === false || oldUrl !== edition.downloadUrl

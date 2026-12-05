@@ -20,7 +20,7 @@ export function officialUrl(value, authority, base) {
     return null;
   }
   const origins = authority === '3GPP' ? origins3gpp : /^ITU(?:-[RT])?$/.test(authority) ? originsItu : null;
-  if (!origins?.has(url.origin) || url.username || url.password) return null;
+  if (url.protocol !== 'https:' || !origins?.has(url.origin) || url.username || url.password) return null;
   url.hash = '';
   return url;
 }
@@ -94,9 +94,18 @@ export function createOfficialRequester({
   if (typeof hostIntervalMs === 'number') budgetInteger(hostIntervalMs, 'hostIntervalMs', 0);
   let requests = 0;
 
-  return {
+  const requester = {
     get requests() { return requests; },
-    async get(value, { authority, maxBytes = pageLimit, validators, accept = 'text/html' } = {}) {
+    get exhausted() { return requests >= maxRequests; },
+    withLimit(limit) {
+      const ceiling = Math.min(maxRequests, budgetInteger(limit, 'request limit', 0));
+      return {
+        cacheKey: requester,
+        get exhausted() { return requests >= ceiling; },
+        get: (value, options) => requester.get(value, options, ceiling),
+      };
+    },
+    async get(value, { authority, maxBytes = pageLimit, validators, accept = 'text/html' } = {}, ceiling = maxRequests) {
       budgetInteger(maxBytes, 'maxBytes', 1);
       let url = checkedUrl(value, authority);
       const timeout = new AbortController();
@@ -106,7 +115,9 @@ export function createOfficialRequester({
       async function transfer() {
         for (let redirects = 0; ; redirects += 1) {
           requestSignal.throwIfAborted();
-          if (requests >= maxRequests) throw sourceError('REQUEST_BUDGET', 'Official request budget exhausted');
+          if (requests >= Math.min(maxRequests, ceiling)) {
+            throw sourceError('REQUEST_BUDGET', 'Official request budget exhausted');
+          }
           requests += 1;
           const interval = typeof hostIntervalMs === 'number' ? hostIntervalMs : hostIntervalMs[url.hostname] ?? 200;
           await waitForHost(url.hostname, budgetInteger(interval, 'hostIntervalMs', 0), requestSignal);
@@ -166,6 +177,7 @@ export function createOfficialRequester({
       }
     },
   };
+  return requester;
 }
 
 export function withRequester(options) {
