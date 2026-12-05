@@ -1,0 +1,283 @@
+import { compareDefaultEditions, compareEditions, documentIdFor } from './identity.mjs';
+import { threeGppAdapter, threeGppDocumentId } from './sources/3gpp.mjs';
+import { ituAdapter } from './sources/itu.mjs';
+import { budgetInteger, createOfficialRequester, officialUrl, sourceError } from './sources/http.mjs';
+
+export const officialAdapters = { '3GPP': threeGppAdapter, 'ITU-R': ituAdapter, 'ITU-T': ituAdapter };
+const day = 24 * 60 * 60 * 1000;
+const supportedDocumentTypes = new Set(['ts', 'tr', 'recommendation', 'report']);
+const activeJobStatuses = new Set(['queued', 'running', 'retry']);
+
+function authorityFor(authority, code) {
+  const name = String(authority ?? '').trim().toUpperCase();
+  return name === 'ITU' ? String(code).match(/^ITU-[RT]\b/i)?.[0].toUpperCase() : name;
+}
+
+function adapterFor(adapters, authority) {
+  return adapters[authority] ?? (/^ITU-[RT]$/.test(authority) ? adapters.ITU : undefined);
+}
+
+function canonicalDocumentId(authority, code) {
+  return authority === '3GPP' ? threeGppDocumentId(code) : documentIdFor(authority, code);
+}
+
+export function classifyCandidate(metadata, enabledTracks = ['6g']) {
+  const { authority, code, sourceUrl, documentType, scopeEvidence, title = '', scope = '' } = metadata;
+  const tracks = new Set(enabledTracks);
+  if (!canonicalDocumentId(authority, code) || !officialUrl(sourceUrl, authority)
+      || !supportedDocumentTypes.has(String(documentType).toLowerCase())) return null;
+
+  if (tracks.has('6g')) {
+    if (scopeEvidence?.track === '6g' && officialUrl(scopeEvidence.url, authority)
+        && ['work-item', 'official-list'].includes(scopeEvidence.kind)) {
+      return { track: '6g', reason: metadata.reason };
+    }
+    if (/\b(?:6G|IMT(?:[\s\u2010-\u2015-]+|\s+for\s+)2030)\b/i.test(`${title} ${scope}`)) {
+      return { track: '6g', reason: 'Explicit 6G or IMT-2030 scope in official metadata' };
+    }
+  }
+  return null;
+}
+
+export async function resolveCitation(citation, { adapters = officialAdapters, ...options } = {}) {
+  const authority = authorityFor(citation.authority, citation.code);
+  return await adapterFor(adapters, authority)?.resolveCitation?.({ ...citation, authority }, options) ?? null;
+}
+
+function editionIdentity({ documentId, editionKey }) {
+  return JSON.stringify([documentId, editionKey]);
+}
+
+function branchHeads(editions, hasPrevious, authority) {
+  const bestFirst = [...editions].sort((left, right) => compareDefaultEditions(right, left));
+  if (!hasPrevious || authority !== '3GPP') return bestFirst.slice(0, 1);
+  const heads = new Map();
+  for (const edition of bestFirst) {
+    const head = heads.get(edition.releaseKey);
+    if (!head || compareEditions(edition, head) > 0) heads.set(edition.releaseKey, edition);
+  }
+  return [...heads.values()];
+}
+
+function citationPlaceholder(citation, authority, documentId) {
+  const adapter = adapterFor(officialAdapters, authority);
+  const placeholder = adapter?.candidateFromLegacy({
+    body: authority, id: documentId, code: citation.code, docType: citation.documentType,
+  });
+  return placeholder ? {
+    ...placeholder, status: 'candidate', track: 'unclassified',
+    reason: 'Cited document pending official metadata verification',
+  } : null;
+}
+
+export async function collectEditions({
+  store, adapters = officialAdapters, enabledTracks = ['6g'], budget = {}, fetchPage, signal,
+  citations = [], now = Date.now(),
+}) {
+  const {
+    includeLegacy = true, maxCandidates = 100, maxCitations = 50, maxDownloads = 20,
+    maxRechecks = 4, recheckAfterMs = 7 * day, maxPageBytes,
+  } = budget;
+  budgetInteger(maxCandidates, 'maxCandidates', 0);
+  budgetInteger(maxCitations, 'maxCitations', 0);
+  budgetInteger(maxDownloads, 'maxDownloads', 0);
+  budgetInteger(maxRechecks, 'maxRechecks', 0);
+  budgetInteger(recheckAfterMs, 'recheckAfterMs', 1);
+  const checkedAt = typeof now === 'number' ? now : new Date(now).getTime();
+  budgetInteger(checkedAt, 'now', 0);
+
+  const requester = createOfficialRequester({ ...budget, fetchPage, signal });
+  const options = { fetchPage, requester, signal, maxPageBytes };
+  const errors = [];
+  const candidates = [];
+  const jobs = [];
+  const known = new Map(store.listCandidates().map((candidate) => [candidate.documentId, candidate]));
+
+  function report(authority, stage, error, documentId) {
+    if (signal?.aborted) signal.throwIfAborted();
+    errors.push({ authority, stage, documentId, code: error.code ?? 'SOURCE_FAILURE', message: error.message });
+  }
+
+  function save(candidate) {
+    const saved = store.upsertCandidate(candidate);
+    known.set(saved.documentId, saved);
+    candidates.push(saved);
+    return saved;
+  }
+
+  function admit(candidate) {
+    const previous = known.get(candidate.documentId);
+    const scope = classifyCandidate(candidate, enabledTracks);
+    if (scope) return save({ ...candidate, ...scope, status: 'admitted' });
+    if (previous?.status === 'admitted') {
+      return save({ ...candidate, track: previous.track, reason: previous.reason, status: previous.status });
+    }
+    return save({ ...candidate, track: 'unclassified', status: 'candidate' });
+  }
+
+  const legacyIds = new Set();
+  if (includeLegacy) {
+    for (const spec of store.getLegacyState().specs) {
+      legacyIds.add(spec.id);
+      const candidate = adapterFor(adapters, spec.body)?.candidateFromLegacy?.(spec);
+      if (!candidate) continue;
+      const previous = known.get(candidate.documentId);
+      if (previous?.status !== 'admitted') {
+        save({ ...previous, ...candidate });
+      } else if (!previous.documentType) {
+        save({ ...candidate, ...previous });
+      }
+    }
+  }
+
+  const visitedAdapters = new Set();
+  for (const [authority, adapter] of Object.entries(adapters)) {
+    if (visitedAdapters.has(adapter)) continue;
+    visitedAdapters.add(adapter);
+    for (const track of enabledTracks) {
+      let discovered;
+      try {
+        signal?.throwIfAborted();
+        discovered = await adapter.discover?.({ track, ...options }) ?? [];
+      } catch (error) {
+        report(authority, 'discover', error);
+        continue;
+      }
+      for (const candidate of discovered) admit(candidate);
+    }
+  }
+
+  const seenCitations = new Set();
+  for (const citation of citations) {
+    if (seenCitations.size >= maxCitations) break;
+    const authority = authorityFor(citation.authority, citation.code);
+    const documentId = canonicalDocumentId(authority, citation.code);
+    if (!documentId || seenCitations.has(documentId)) continue;
+    seenCitations.add(documentId);
+    const previous = known.get(documentId);
+    if (previous?.status === 'admitted') continue;
+    let candidate;
+    try {
+      candidate = await resolveCitation(citation, { adapters, ...options });
+    } catch (error) {
+      report(authority, 'citation', error, documentId);
+    }
+    if (candidate) admit(candidate);
+    else if (!previous) {
+      const placeholder = citationPlaceholder(citation, authority, documentId);
+      if (placeholder) save(placeholder);
+    }
+  }
+
+  const tracks = new Set(enabledTracks);
+  const tracked = [...known.values()]
+    .filter(({ documentId, status, track, authority }) => status === 'admitted'
+      && (track === 'legacy' || legacyIds.has(documentId) || tracks.has(track))
+      && adapterFor(adapters, authority)?.listEditions)
+    .sort((left, right) => (left.lastDiscoveryAt ?? -1) - (right.lastDiscoveryAt ?? -1)
+      || Number(left.track === 'legacy') - Number(right.track === 'legacy'));
+  const pending = [];
+  for (const { lastDiscoveryAt: _previousCheck, ...candidate } of tracked.slice(0, maxCandidates)) {
+    const { documentId, authority } = candidate;
+    let editions;
+    try {
+      signal?.throwIfAborted();
+      editions = await adapterFor(adapters, authority).listEditions(candidate, {
+        ...options,
+        previousEdition: (editionKey) => store.getEdition(documentId, editionKey),
+      });
+    } catch (error) {
+      report(authority, 'editions', error, documentId);
+      if (error.code === 'REQUEST_BUDGET') break;
+    }
+    store.upsertCandidate({ ...candidate, lastDiscoveryAt: checkedAt });
+    if (!editions) continue;
+
+    const storedEditions = new Map();
+    for (const edition of editions) {
+      const previous = store.getEdition(documentId, edition.editionKey);
+      if (!previous) continue;
+      storedEditions.set(edition.editionKey, previous);
+      store.refreshEdition(edition);
+    }
+    const available = editions.filter(({ sourceAvailable }) => sourceAvailable !== false);
+    for (const edition of branchHeads(available, storedEditions.size > 0, authority)) {
+      const previous = storedEditions.get(edition.editionKey);
+      const oldUrl = previous?.lastResult?.downloadUrl ?? previous?.downloadUrl;
+      const changed = previous && (previous.sourceAvailable === false || oldUrl !== edition.downloadUrl
+        || (edition.validators?.etag && previous.lastResult?.validators?.etag !== edition.validators.etag));
+      const due = previous && (previous.lastCheckedAt == null || checkedAt - previous.lastCheckedAt >= recheckAfterMs);
+      if (!previous || changed || due) {
+        pending.push({ edition, recheck: Boolean(previous), lastCheckedAt: previous?.lastCheckedAt ?? 0 });
+      }
+    }
+  }
+
+  const openJobs = new Set(store.listJobs().filter(({ status }) => activeJobStatuses.has(status))
+    .map(({ edition }) => editionIdentity(edition)));
+  pending.sort((left, right) => Number(left.recheck) - Number(right.recheck)
+    || left.lastCheckedAt - right.lastCheckedAt);
+  let rechecks = 0;
+  for (const item of pending) {
+    if (jobs.length >= maxDownloads) break;
+    if (openJobs.has(editionIdentity(item.edition))) continue;
+    if (item.recheck && rechecks >= maxRechecks) continue;
+    const job = store.enqueueEdition(item.edition, { recheck: item.recheck, now: checkedAt });
+    if (job) {
+      jobs.push(job);
+      if (item.recheck) rechecks += 1;
+    }
+  }
+  return { candidates, jobs, errors, requests: requester.requests };
+}
+
+function safeFilename(value, format) {
+  const name = value?.split(/[/\\]/).at(-1)?.trim();
+  return name && /^[^\x00-\x1f\x7f]{1,255}$/.test(name) && name.toLowerCase().endsWith(`.${format}`) ? name : null;
+}
+
+function urlFilename(url) {
+  const segment = new URL(url).pathname.split('/').at(-1);
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function dispositionFilename(value) {
+  const token = value?.match(/(?:^|;)\s*filename\*\s*=\s*UTF-8''([^;]+)/i)?.[1];
+  if (token) {
+    try {
+      return decodeURIComponent(token);
+    } catch {
+      // Fall back to the plain Content-Disposition filename.
+    }
+  }
+  return value?.match(/(?:^|;)\s*filename\s*=\s*(?:"([^"]+)"|([^;]+))/i)?.slice(1).find(Boolean);
+}
+
+function validSignature(bytes, format) {
+  if (format === 'pdf') return bytes.subarray(0, 5).toString('ascii') === '%PDF-';
+  return bytes.length >= 4 && [0x504b0304, 0x504b0506, 0x504b0708].includes(bytes.readUInt32BE(0));
+}
+
+export async function downloadEdition(edition, {
+  requester, maxBytes = 64 * 1024 * 1024, validators, force = false, ...transport
+} = {}) {
+  const { authority, format, downloadUrl } = edition;
+  if (!['pdf', 'zip', 'docx'].includes(format)) {
+    throw sourceError('UNSUPPORTED_SOURCE_FORMAT', `Unsupported original format: ${format}`);
+  }
+  const client = requester ?? createOfficialRequester(transport);
+  const { bytes, finalUrl, validators: responseValidators, notModified, contentDisposition } = await client.get(downloadUrl, {
+    authority, maxBytes, validators: force ? undefined : validators, accept: 'application/octet-stream, */*;q=0.5',
+  });
+  const filename = [dispositionFilename(contentDisposition), urlFilename(finalUrl), edition.filename, urlFilename(downloadUrl)]
+    .map((value) => safeFilename(value, format)).find(Boolean)
+    ?? `${edition.documentId ?? 'original'}.${format}`;
+  if (!notModified && !validSignature(bytes, format)) {
+    throw sourceError('INVALID_SOURCE_FORMAT', `The official download is not a ${format} file`);
+  }
+  return { filename, bytes, finalUrl, validators: responseValidators, notModified };
+}
