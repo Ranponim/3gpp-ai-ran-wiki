@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -352,4 +352,170 @@ test('defaults to the most recent in-force ITU edition by official date', (t) =>
   const { publication } = addPublication(store, ituEdition('2', '2025-11', 'In Force'), 'more recent valid edition');
   addPublication(store, ituEdition('10', '2026-01', 'Superseded'), 'withdrawn edition');
   assert.equal(store.getPublication('itu-r-m2160').revision.revisionId, publication.revision.revisionId);
+});
+
+test('requires an explicit comparison baseline for each new publication', (t) => {
+  const store = workspace(t).open();
+  for (const version of ['18.0.0', '18.1.0']) {
+    const metadata = edition(version);
+    const previous = store.getPublication(candidate.documentId);
+    store.enqueueEdition(metadata);
+    const job = store.claimJob({ leaseMs: 1000 });
+    const revision = storeSource(store, metadata, version);
+    const publication = { revision, sections: [{ id: 's1' }], analysis: {}, diff: null };
+    const claim = { jobId: job.jobId, leaseToken: job.leaseToken };
+    const projection = store.getProjectionState();
+
+    assert.throws(() => store.publish({ ...claim, publication }), { code: 'STALE_BASELINE' });
+    assert.equal(store.getPublication(candidate.documentId, revision.revisionId), null);
+    assert.equal(store.listJobs().find(({ jobId }) => jobId === job.jobId).status, 'running');
+    assert.deepEqual(store.getProjectionState(), projection);
+
+    publication.baselineRevisionId = previous?.revision.revisionId ?? null;
+    assert.equal(store.publish({ ...claim, publication }).inserted, true);
+  }
+});
+
+test('reuses an immutable publication without requiring its historical comparison baseline', (t) => {
+  const store = workspace(t).open();
+  const metadata = edition('18.0.0');
+  const { publication } = addPublication(store, metadata, 'original');
+  store.enqueueEdition(metadata, { recheck: true });
+  const job = store.claimJob({ leaseMs: 1000 });
+  const reused = store.publish({
+    jobId: job.jobId,
+    leaseToken: job.leaseToken,
+    publication: { revision: storeSource(store, metadata, 'original') },
+  });
+  assert.deepEqual(reused, { publication, inserted: false });
+});
+
+test('uses refreshed official status on published editions without scheduling a download', (t) => {
+  const sandbox = workspace(t);
+  const store = sandbox.open();
+  const { publication: earlier } = addPublication(store, edition('18.0.0'), 'still active');
+  const metadata = edition('19.0.0');
+  const { publication: newer } = addPublication(store, metadata, 'now superseded');
+  const projection = store.getProjectionState();
+  store.markProjected(projection.generation);
+  const withdrawn = { ...metadata, officialStatus: 'withdrawn' };
+  assert.equal(store.enqueueEdition(withdrawn), null);
+  assert.equal(store.claimJob({ leaseMs: 1000 }), null);
+  assert.equal(store.getPublication(candidate.documentId).revision.revisionId, earlier.revision.revisionId);
+  assert.equal(store.listPublications()[0].revision.revisionId, earlier.revision.revisionId);
+
+  const exact = store.getPublication(candidate.documentId, newer.revision.revisionId);
+  assert.equal(exact.revision.officialStatus, 'active');
+  assert.equal(exact.currentOfficialStatus, 'withdrawn');
+  assert.equal(store.getProjectionState().generation, projection.generation + 1);
+  assert.equal(store.getProjectionState().dirty, true);
+
+  store.close();
+  const reopened = sandbox.open();
+  reopened.refreshEdition({ ...withdrawn });
+  assert.equal(reopened.getProjectionState().generation, projection.generation + 1);
+  reopened.refreshEdition(metadata);
+  assert.equal(reopened.listPublications()[0].revision.revisionId, newer.revision.revisionId);
+  assert.equal(reopened.getProjectionState().generation, projection.generation + 2);
+  assert.equal(reopened.claimJob({ leaseMs: 1000 }), null);
+});
+
+test('keeps the latest authoritative status when identical bytes finish an older claim', (t) => {
+  const sandbox = workspace(t);
+  const store = sandbox.open();
+  const peer = sandbox.open();
+  const metadata = edition('19.0.0');
+  const { publication } = addPublication(store, metadata, 'unchanged');
+  store.enqueueEdition(metadata, { recheck: true });
+  const job = store.claimJob({ leaseMs: 1000 });
+  assert.equal(peer.enqueueEdition({ ...metadata, officialStatus: 'superseded' }).jobId, job.jobId);
+  const result = publish(store, job, storeSource(store, job.edition, 'unchanged'));
+  assert.equal(result.inserted, false);
+  assert.equal(result.publication.currentOfficialStatus, 'superseded');
+  assert.deepEqual(result.publication.revision, publication.revision);
+  assert.equal(peer.getEdition(candidate.documentId, metadata.editionKey).officialStatus, 'superseded');
+});
+
+test('refreshes default ordering using the current official edition date', (t) => {
+  const store = workspace(t).open();
+  const publishedEdition = (editionKey, editionDate) => edition('1', {
+    documentId: 'itu-r-m2160',
+    authority: 'ITU-R',
+    code: 'ITU-R M.2160',
+    editionKey,
+    releaseKey: 'ITU-R',
+    editionDate,
+    officialStatus: 'in force',
+  });
+  const older = publishedEdition('original', '2025-01');
+  const { publication } = addPublication(store, older, 'original text');
+  addPublication(store, publishedEdition('amendment', '2025-02'), 'amendment text');
+  const generation = store.getProjectionState().generation;
+
+  assert.equal(store.enqueueEdition({ ...older, editionDate: '2025-03' }), null);
+  assert.equal(store.getPublication('itu-r-m2160').revision.revisionId, publication.revision.revisionId);
+  assert.equal(store.getPublication('itu-r-m2160').revision.editionDate, '2025-01');
+  assert.equal(store.getProjectionState().generation, generation + 1);
+});
+
+test('verifies the hash before reusing an existing same-size original', (t) => {
+  const store = workspace(t).open();
+  const metadata = edition('18.0.0');
+  const revision = storeSource(store, metadata, 'untouched');
+  writeFileSync(revision.blobPath, 'corrupted');
+  assert.throws(() => storeSource(store, metadata, 'untouched'), { code: 'CORRUPT_ORIGINAL' });
+  assert.equal(readFileSync(revision.blobPath, 'utf8'), 'corrupted');
+});
+
+test('rejects a corrupted stored original before committing the publication', (t) => {
+  const store = workspace(t).open();
+  const metadata = edition('18.0.0');
+  store.enqueueEdition(metadata);
+  const job = store.claimJob({ leaseMs: 1000 });
+  const revision = storeSource(store, metadata, 'untouched');
+  writeFileSync(revision.blobPath, 'corrupted');
+  const projection = store.getProjectionState();
+
+  assert.throws(() => publish(store, job, revision), { code: 'CORRUPT_ORIGINAL' });
+  assert.equal(store.getPublication(candidate.documentId), null);
+  assert.equal(store.listJobs()[0].status, 'running');
+  assert.deepEqual(store.getProjectionState(), projection);
+});
+
+test('rejects corrupted original bytes when reusing an immutable publication', (t) => {
+  const store = workspace(t).open();
+  const metadata = edition('18.0.0');
+  const { publication } = addPublication(store, metadata, 'untouched');
+  store.enqueueEdition(metadata, { recheck: true });
+  const job = store.claimJob({ leaseMs: 1000 });
+  const revision = storeSource(store, metadata, 'untouched');
+  writeFileSync(revision.blobPath, 'corrupted');
+
+  assert.throws(() => store.publish({
+    jobId: job.jobId,
+    leaseToken: job.leaseToken,
+    publication: { revision },
+  }), { code: 'CORRUPT_ORIGINAL' });
+  assert.equal(store.listJobs().find(({ jobId }) => jobId === job.jobId).status, 'running');
+  assert.equal(store.getPublication(candidate.documentId).revision.revisionId, publication.revision.revisionId);
+});
+
+test('prefers an exact matching legacy note log over a generated text prefix', (t) => {
+  const store = workspace(t).open();
+  const timestamp = '2026-11-01T00:00:00Z';
+  const authored = '[신규 문서 생성] 사용자가 정리한 메모';
+  const generated = '[에이전트 드랍 파싱: notes.md] 자동 추출한 메모';
+  store.importLegacy({
+    specs: [{
+      id: candidate.documentId,
+      userNotes: [{ timestamp, content: authored }, { timestamp, content: generated }],
+    }],
+    logs: [
+      { specId: candidate.documentId, timestamp, action: 'note', detail: authored },
+      { specId: candidate.documentId, timestamp, action: 'ingest', detail: 'Ingested notes' },
+    ],
+  });
+  assert.deepEqual(store.getReadingState(candidate.documentId).userNotes.map(({ origin }) => origin), [
+    'legacy-user', 'legacy-generated',
+  ]);
 });

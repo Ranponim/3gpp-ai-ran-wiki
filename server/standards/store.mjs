@@ -3,9 +3,10 @@ import {
   closeSync,
   fsyncSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   openSync,
-  statSync,
+  readSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -153,11 +154,31 @@ function isoTime(value) {
   return new Date(milliseconds(value)).toISOString();
 }
 
+function verifyStoredBlob(blobPath, sha256) {
+  if (!lstatSync(blobPath, { throwIfNoEntry: false })?.isFile()) {
+    throw fail('CORRUPT_ORIGINAL', 'The stored original is missing or is not a regular file');
+  }
+  const hash = createHash('sha256');
+  const chunk = Buffer.allocUnsafe(64 * 1024);
+  const fd = openSync(blobPath, 'r');
+  try {
+    let read = readSync(fd, chunk, 0, chunk.length, null);
+    while (read > 0) {
+      hash.update(chunk.subarray(0, read));
+      read = readSync(fd, chunk, 0, chunk.length, null);
+    }
+  } finally {
+    closeSync(fd);
+  }
+  if (hash.digest('hex') !== sha256) {
+    throw fail('CORRUPT_ORIGINAL', 'The stored original does not match its SHA-256 hash');
+  }
+}
+
 function storeBlob(rawDir, sha256, bytes) {
   const blobPath = join(rawDir, sha256);
-  const existing = statSync(blobPath, { throwIfNoEntry: false });
-  if (existing) {
-    if (!existing.isFile() || existing.size !== bytes.length) throw new Error('Stored original is damaged');
+  if (lstatSync(blobPath, { throwIfNoEntry: false })) {
+    verifyStoredBlob(blobPath, sha256);
     return blobPath;
   }
 
@@ -176,6 +197,7 @@ function storeBlob(rawDir, sha256, bytes) {
       linkSync(stagedPath, blobPath);
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
+      verifyStoredBlob(blobPath, sha256);
     }
   } finally {
     unlinkSync(stagedPath);
@@ -212,7 +234,7 @@ function compareByVersion(left, right) {
 }
 
 function compareByDefault(left, right) {
-  return compareDefaultEditions(left.revision, right.revision) || left.sequence - right.sequence;
+  return compareDefaultEditions(left.edition, right.edition) || left.sequence - right.sequence;
 }
 
 function baselineOf(revisions, revision) {
@@ -234,12 +256,21 @@ function fail(code, message) {
   return Object.assign(new Error(message), { code });
 }
 
-function legacyNoteOrigin(note, actions) {
+function legacyNoteDetail(note) {
+  return String(note.content ?? '').slice(0, 140);
+}
+
+function legacyNoteOrigin(note, logs, uniqueDetail) {
   if (note.origin) return note.origin;
+  const detail = legacyNoteDetail(note);
+  if (uniqueDetail && detail && logs?.filter((log) => log.action === 'note' && log.detail === detail).length === 1) {
+    return 'legacy-user';
+  }
   if (/^\[(?:에이전트 드랍 파싱:|신규 문서 생성\]|공식 3GPP 아카이브 동기화\]|공식 페이지 연결 확인\])/.test(note.content)) {
     return 'legacy-generated';
   }
-  if (actions?.some((action) => action === 'ingest' || action === 'official-sync') && !actions.includes('note')) {
+  if (logs?.some((log) => log.action === 'ingest' || log.action === 'official-sync')
+    && !logs.some((log) => log.action === 'note')) {
     return 'legacy-generated';
   }
   return 'legacy-user';
@@ -306,14 +337,18 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
         lease_token = NULL, lease_expires_at = NULL
       WHERE job_id = ? AND status = 'running' AND lease_token = ? AND lease_expires_at > ?
     `),
-    publication: db.prepare('SELECT data FROM publications WHERE document_id = ? AND revision_id = ?'),
+    publication: db.prepare(`
+      SELECT p.data, e.data AS edition_json
+      FROM publications AS p JOIN editions AS e USING (document_id, edition_key)
+      WHERE p.document_id = ? AND p.revision_id = ?
+    `),
     revisions: db.prepare(`
-      SELECT p.sequence, p.revision_json, p.revision_id = e.head_revision_id AS is_head
+      SELECT p.sequence, p.revision_json, e.data AS edition_json, p.revision_id = e.head_revision_id AS is_head
       FROM publications AS p JOIN editions AS e USING (document_id, edition_key)
       WHERE p.document_id = ? ORDER BY p.sequence DESC
     `),
     allRevisions: db.prepare(`
-      SELECT p.sequence, p.revision_json, 1 AS is_head
+      SELECT p.sequence, p.revision_json, e.data AS edition_json, 1 AS is_head
       FROM editions AS e JOIN publications AS p ON e.head_revision_id = p.revision_id
     `),
     setEditionHead: db.prepare(`
@@ -354,11 +389,26 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
     return saved;
   }
 
+  function writeEdition(edition) {
+    const { documentId, editionKey } = edition;
+    const candidate = Object.fromEntries(candidateFields.map((field) => [field, edition[field]]));
+    writeCandidate(candidate);
+    const previous = statements.getEdition.get(documentId, editionKey);
+    statements.saveEdition.run(documentId, editionKey, encode(edition));
+    if (previous?.head_revision_id) {
+      const oldEdition = decode(previous.data);
+      if (oldEdition.officialStatus !== edition.officialStatus || compareDefaultEditions(oldEdition, edition) !== 0) {
+        statements.dirtyProjection.run();
+      }
+    }
+  }
+
   function getRevisionRows(documentId) {
     const rows = documentId === undefined ? statements.allRevisions.all() : statements.revisions.all(documentId);
     return rows.map((row) => ({
       sequence: row.sequence,
       revision: decode(row.revision_json),
+      edition: decode(row.edition_json),
       isHead: Boolean(row.is_head),
     }));
   }
@@ -372,7 +422,8 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
   }
 
   function getStoredPublication(documentId, revisionId) {
-    return decode(statements.publication.get(documentId, revisionId)?.data);
+    const row = statements.publication.get(documentId, revisionId);
+    return row ? { ...decode(row.data), currentOfficialStatus: decode(row.edition_json).officialStatus } : null;
   }
 
   function readPublication(record) {
@@ -415,12 +466,12 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
         const { specs = [], logs = [], ...metadata } = state ?? {};
         const legacyCatalog = new Map(ALL_SPECS.map((spec) => [spec.id, spec]));
         const documents = new Map(legacyCatalog);
-        const actionSets = new Map();
+        const logsByDocumentTime = new Map();
         for (const log of logs) {
           const key = encode([log.specId, log.timestamp]);
-          const actions = actionSets.get(key) ?? [];
-          actions.push(log.action);
-          actionSets.set(key, actions);
+          const matchingLogs = logsByDocumentTime.get(key) ?? [];
+          matchingLogs.push(log);
+          logsByDocumentTime.set(key, matchingLogs);
         }
         for (const spec of specs) {
           validateFields(spec, ['id']);
@@ -436,9 +487,15 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
             relationshipOrigin: 'legacy-editorial',
           }), Number(Boolean(completed)), updatedAt, id);
 
+          const detailCounts = new Map();
+          for (const note of userNotes) {
+            const key = encode([note.timestamp, legacyNoteDetail(note)]);
+            detailCounts.set(key, (detailCounts.get(key) ?? 0) + 1);
+          }
           for (const note of [...userNotes].reverse()) {
-            const actions = actionSets.get(encode([id, note.timestamp]));
-            statements.insertNote.run(id, encode({ ...note, origin: legacyNoteOrigin(note, actions) }));
+            const matchingLogs = logsByDocumentTime.get(encode([id, note.timestamp]));
+            const uniqueDetail = detailCounts.get(encode([note.timestamp, legacyNoteDetail(note)])) === 1;
+            statements.insertNote.run(id, encode({ ...note, origin: legacyNoteOrigin(note, matchingLogs, uniqueDetail) }));
           }
         }
 
@@ -472,12 +529,15 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       return decode(statements.getCandidate.get(documentId)?.data);
     },
 
+    refreshEdition(edition) {
+      validateFields(edition, requiredEditionFields);
+      return transaction(db, () => writeEdition(edition));
+    },
+
     enqueueEdition(edition, { recheck = false, now = clock() } = {}) {
       validateFields(edition, requiredEditionFields);
       return transaction(db, () => {
-        const candidate = Object.fromEntries(candidateFields.map((field) => [field, edition[field]]));
-        writeCandidate(candidate);
-        statements.saveEdition.run(edition.documentId, edition.editionKey, encode(edition));
+        writeEdition(edition);
         const alreadyOpen = statements.openJob.get(edition.documentId, edition.editionKey);
         if (alreadyOpen) return decodeJob(alreadyOpen);
         const previous = statements.latestJob.get(edition.documentId, edition.editionKey);
@@ -560,10 +620,10 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
         const revision = { ...edition, revisionId, sha256, blobPath, retrievedAt: isoTime(retrievedAt), filename, finalUrl };
         if (!/^[0-9a-f]{64}$/.test(revision.sha256)
           || revision.revisionId !== revisionIdFor(revision)
-          || revision.blobPath !== join(blobDir, revision.sha256)
-          || !statSync(revision.blobPath, { throwIfNoEntry: false })?.isFile()) {
+          || revision.blobPath !== join(blobDir, revision.sha256)) {
           throw new TypeError('Publication revision requires a stored original');
         }
+        verifyStoredBlob(revision.blobPath, revision.sha256);
         const existing = getStoredPublication(revision.documentId, revision.revisionId);
         if (existing) {
           setEditionHead(existing.revision, now);
@@ -577,8 +637,8 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
         }
         const baseline = baselineOf(getRevisionRows(revision.documentId), revision);
         const baselineRevisionId = baseline?.revision.revisionId ?? null;
-        if (publication.baselineRevisionId !== undefined && publication.baselineRevisionId !== baselineRevisionId) {
-          throw fail('STALE_BASELINE', 'The comparison baseline changed before publication');
+        if (!Object.hasOwn(publication, 'baselineRevisionId') || publication.baselineRevisionId !== baselineRevisionId) {
+          throw fail('STALE_BASELINE', 'The publication must name its current comparison baseline');
         }
         const saved = {
           ...publication,
@@ -592,32 +652,37 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
         );
         setEditionHead(revision, now);
         finishJob(job, { status: 'completed', result: { ...result, revisionId: revision.revisionId, inserted: true } });
-        return { publication: saved, inserted: true };
+        return { publication: getStoredPublication(revision.documentId, revision.revisionId), inserted: true };
       });
     },
 
     listPublications(documentId) {
-      const revisions = getRevisionRows(documentId);
-      if (documentId !== undefined) {
-        return revisions
-          .sort((left, right) => compareDefaultEditions(right.revision, left.revision)
-            || Number(right.isHead) - Number(left.isHead)
-            || right.sequence - left.sequence)
-          .map(readPublication);
-      }
+      return transaction(db, () => {
+        const revisions = getRevisionRows(documentId);
+        if (documentId !== undefined) {
+          return revisions
+            .sort((left, right) => compareDefaultEditions(right.edition, left.edition)
+              || Number(right.isHead) - Number(left.isHead)
+              || right.sequence - left.sequence)
+            .map(readPublication);
+        }
 
-      const current = new Map();
-      for (const record of revisions) {
-        const id = record.revision.documentId;
-        const prior = current.get(id);
-        if (!prior || compareByDefault(record, prior) > 0) current.set(id, record);
-      }
-      return [...current.keys()].sort().map((id) => readPublication(current.get(id)));
+        const current = new Map();
+        for (const record of revisions) {
+          const id = record.revision.documentId;
+          const prior = current.get(id);
+          if (!prior || compareByDefault(record, prior) > 0) current.set(id, record);
+        }
+        return [...current.keys()].sort().map((id) => readPublication(current.get(id)));
+      }, 'BEGIN');
     },
 
     getPublication(documentId, revisionId) {
       if (revisionId !== undefined) return getStoredPublication(documentId, revisionId);
-      return readPublication(latest(getRevisionRows(documentId).filter((record) => record.isHead), compareByDefault));
+      return transaction(db, () => {
+        const heads = getRevisionRows(documentId).filter((record) => record.isHead);
+        return readPublication(latest(heads, compareByDefault));
+      }, 'BEGIN');
     },
 
     getReadingState(documentId) {
