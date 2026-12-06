@@ -13,7 +13,7 @@ function revision(fields = {}) {
     downloadUrl: 'https://www.3gpp.org/ftp/Specs/archive/38_series/38.300/38300-j40.zip',
     sha256: 'a'.repeat(64), ...fields,
   };
-  return { ...edition, revisionId: revisionIdFor(edition) };
+  return { finalUrl: edition.downloadUrl, ...edition, revisionId: revisionIdFor(edition) };
 }
 
 function section(text, id = 'clause-1') {
@@ -111,7 +111,6 @@ test('published technical reports and draft text cannot establish normative auth
     [revision(itu), 'study-proposal'],
     [revision({ officialStatus: 'draft' }), 'study-proposal'],
     [revision({ officialStatus: 'unknown' }), 'informative'],
-    [revision({ sourceUrl: 'https://example.net/standards/38.300' }), 'informative'],
     [revision({ ...itu, code: 'M.2160', documentId: 'itu-r-m2160', documentType: 'recommendation',
       sourceUrl: 'https://www.itu.int/rec/R-REC-M.2160' }), 'requirement'],
   ];
@@ -301,4 +300,79 @@ test('rejects a quote whose location has no valid original coordinates', () => {
   }] };
   assert.equal(validateEvidence(quoteFrom(terminal, unanchored, mobility),
     [{ revision: terminal, sections: [unanchored] }]), null);
+});
+
+test('inherits an explicit informative annex marker and keeps a separate normative annex authoritative', async () => {
+  const sections = [
+    { ...section('Annex A\n(This annex does not form an integral part of this Recommendation.)\n' + mobility, 'annex-a'), title: 'Annex A' },
+    { ...section('A.1 Signalling\n' + mobility, 'annex-a-clause-A.1'), title: 'Signalling' },
+    { ...section('Annex B (normative): Procedures\n' + mobility, 'annex-b'), title: '(normative): Procedures' },
+    { ...section('B.1 Radio\n' + mobility, 'annex-b-clause-B.1'), title: 'Radio' },
+    { ...section('Annex C (informative): Illustration\n' + mobility, 'annex-c'), title: '(informative): Illustration' },
+    { ...section('C.1 Timing\n' + mobility, 'annex-c-clause-C.1'), title: 'Timing' },
+  ];
+  const result = await analyzeRevision({ revision: terminal, parsed: { sections }, model: {
+    async extract() {
+      return { concepts: [], requirements: sections.map((subsection) =>
+        ({ summary: mobility, kind: 'requirement', evidence: quoteFrom(terminal, subsection, mobility) })) };
+    },
+  } });
+  assert.deepEqual(result.requirements.map(({ classification, normative }) => [classification, normative]),
+    [['informative', false], ['informative', false], ['requirement', true], ['requirement', true],
+      ['informative', false], ['informative', false]]);
+});
+
+test('rejects unverified source revisions before evidence extraction can start', async () => {
+  const bad = [
+    revision({ sourceUrl: 'https://example.net/standards/38.300' }),
+    revision({ downloadUrl: 'https://example.net/38.300.zip', finalUrl: terminal.finalUrl }),
+    revision({ finalUrl: 'https://example.net/38.300.zip' }),
+    revision({ finalUrl: undefined }),
+    revision({ documentId: 'ts-38-999' }),
+    revision({ sha256: 'not-a-hash' }),
+    revision({ editionKey: undefined }),
+    { ...terminal, revisionId: 'wrong-revision' },
+  ];
+  let calls = 0;
+  const model = { async extract(input) {
+    calls += 1;
+    return emptyModel.extract(input);
+  } };
+  for (const source of bad) {
+    await assert.rejects(analyzeRevision({ revision: source, parsed, relatedPublications: [counterparty], model }),
+      { code: 'analysis-input' });
+  }
+  assert.equal(calls, 0);
+});
+
+test('reports source and target sections that cannot fit the comparison input', async () => {
+  const longId = 'x'.repeat(112);
+  const longSource = section(terminalSection.text, longId);
+  const longTarget = section(radioSection.text, longId);
+  const result = await analyzeRevision({
+    revision: terminal, parsed: { sections: [longSource], references: [{ ...reference, sectionId: longId }] },
+    relatedPublications: [{ ...counterparty, sections: [longTarget] }],
+    model: emptyModel, budget: { maxInputChars: 380 },
+  });
+  assert.equal(result.coverage.processedSections, 1);
+  assert.equal(result.coverage.relationshipSourceSectionsExcluded, 1);
+  assert.equal(result.coverage.relationshipTargetSectionsExcluded, 1);
+  assert.equal(result.coverage.relationshipRequests, 0);
+  assert.deepEqual(result.relationships.map(({ type }) => type), ['explicit-citation']);
+});
+
+test('does not read counterpart excerpts when knowledge has consumed the request budget', async () => {
+  let counterpartReads = 0;
+  const target = { ...radioSection, get text() {
+    counterpartReads += 1;
+    return radioSection.text;
+  } };
+  const result = await analyzeRevision({
+    revision: terminal, parsed, model: emptyModel, budget: { maxRequests: 1 },
+    relatedPublications: [{ ...counterparty, sections: [target] }],
+  });
+  assert.equal(counterpartReads, 0);
+  assert.equal(result.coverage.relationshipRequests, 0);
+  assert.equal(result.coverage.relationshipRequestBudgetExhausted, true);
+  assert.deepEqual(result.relationships.map(({ type }) => type), ['explicit-citation']);
 });

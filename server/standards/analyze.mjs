@@ -16,10 +16,11 @@ function canonicalId(authority, code) {
 
 function officialRevision(revision) {
   return revision?.documentId && revision.documentId === canonicalId(revision.authority, revision.code)
+    && nonempty(revision.editionKey) && typeof revision.sha256 === 'string'
     && /^[0-9a-f]{64}$/.test(revision.sha256) && revision.revisionId === revisionIdFor(revision)
     && officialUrl(revision.sourceUrl, revision.authority)
     && officialUrl(revision.downloadUrl, revision.authority)
-    && officialUrl(revision.finalUrl ?? revision.downloadUrl, revision.authority);
+    && officialUrl(revision.finalUrl, revision.authority);
 }
 
 function relatedRevisions(publications, documentId) {
@@ -44,13 +45,31 @@ function relatedRevisions(publications, documentId) {
   return byDocument;
 }
 
-function classifyRequirement(kind, quote, revision, verified) {
+function informativeSections(sections) {
+  const informative = new Set();
+  const informativeAnnexes = new Set();
+  const marker = /^(?:(?:annex|appendix)\s+[\p{L}\d]+\s*[:–—-]?\s*)?(?:\(\s*informative\s*\)|informative(?:\s*[:–—-]|$))/iu;
+  const exclusion = /^\(?this (?:annex|appendix) (?:is informative\b|does not form an integral part\b)/i;
+  for (const { id, title, text } of sections) {
+    const scope = /^(?:annex|appendix)-[^-]+/i.exec(id)?.[0];
+    const heading = [title, ...text.split('\n', 2)];
+    const marked = heading.some((line) => line && (marker.test(line.trim()) || exclusion.test(line.trim())));
+    if (scope && (id === scope || /^-\d+$/.test(id.slice(scope.length)))) {
+      if (marked) informativeAnnexes.add(scope);
+      else informativeAnnexes.delete(scope);
+    }
+    if (marked || informativeAnnexes.has(scope)) informative.add(id);
+  }
+  return informative;
+}
+
+function classifyRequirement(kind, quote, revision, informative) {
   const documentType = revision.documentType?.toLowerCase();
   const status = revision.officialStatus?.trim().toLowerCase().replaceAll(/[ -]+/g, '_');
   if (kind === 'proposal' || ['tr', 'report'].includes(documentType)
     || revision.documentId.startsWith('tr-') || studyStatuses.has(status)) return 'study-proposal';
   const normativeType = revision.authority === '3GPP' ? documentType === 'ts' : documentType === 'recommendation';
-  if (!verified || !normativeType || !normativeStatuses.has(status)) return 'informative';
+  if (informative || !normativeType || !normativeStatuses.has(status)) return 'informative';
   if (kind === 'requirement' && /\b(?:shall|must|is required to|are required to)\b/i.test(quote)) return 'requirement';
   if (kind === 'recommendation' && /\b(?:should|is recommended|are recommended)\b/i.test(quote)) return 'recommendation';
   return 'informative';
@@ -60,7 +79,7 @@ function splitsSurrogate(text, boundary) {
   return /[\uD800-\uDBFF]/.test(text[boundary - 1] ?? '') && /[\uDC00-\uDFFF]/.test(text[boundary] ?? '');
 }
 
-function* sectionChunks({ revision, sections }, maxSectionChars, maxPayload, optional = false) {
+function* sectionChunks({ revision, sections }, maxSectionChars, maxPayload, onExcluded) {
   const { documentId, revisionId } = revision;
   for (const { id: sectionId, text } of sections) {
     let start = 0;
@@ -76,7 +95,10 @@ function* sectionChunks({ revision, sections }, maxSectionChars, maxPayload, opt
         size -= Math.min(size, Math.max(1, Math.ceil((cost - maxPayload) / 2)));
       }
       if (size === 0) {
-        if (optional) break;
+        if (onExcluded) {
+          onExcluded();
+          break;
+        }
         throw sourceError('analysis-budget', 'Input budget cannot fit one anchored fragment');
       }
       yield chunk;
@@ -88,10 +110,10 @@ function* sectionChunks({ revision, sections }, maxSectionChars, maxPayload, opt
   }
 }
 
-function* batchSections(source, maxSectionChars, maxPayload, optional = false) {
+function* batchSections(source, maxSectionChars, maxPayload, onExcluded) {
   let batch = [];
   let size = 0;
-  for (const chunk of sectionChunks(source, maxSectionChars, maxPayload, optional)) {
+  for (const chunk of sectionChunks(source, maxSectionChars, maxPayload, onExcluded)) {
     const cost = JSON.stringify(chunk).length;
     if (batch.length && size + cost + 1 > maxPayload) {
       yield batch;
@@ -221,8 +243,11 @@ export async function analyzeRevision({
   budgetInteger(maxRelationshipRequests, 'maxRelationshipRequests', 0);
   budgetInteger(maxCandidateChunks, 'maxCandidateChunks', 0);
   budgetInteger(timeoutMs, 'timeoutMs', 1);
+  if (!officialRevision(revision)) {
+    throw sourceError('analysis-input', 'Standards analysis requires a verified official revision');
+  }
   if (typeof model?.extract !== 'function') throw sourceError('analysis-config', 'A standards extraction model is required');
-  if (!parsed.sections?.length || parsed.sections.some(({ text }) => !nonempty(text))) {
+  if (!parsed?.sections?.length || parsed.sections.some(({ text }) => !nonempty(text))) {
     throw sourceError('analysis-input', 'Standards analysis requires parsed section text');
   }
   signal?.throwIfAborted();
@@ -246,6 +271,7 @@ export async function analyzeRevision({
   const coverage = {
     totalSections: source.sections.length, processedSections: 0, knowledgeRequests: 0, relationshipRequests: 0,
     relationshipBatchesWithoutCandidates: 0, relationshipBatchesOverBudget: 0, relationshipCandidateChunks: 0,
+    relationshipSourceSectionsExcluded: 0, relationshipTargetSectionsExcluded: 0, relationshipRequestBudgetExhausted: false,
     omitted,
   };
   const seen = { concepts: new Set(), requirements: new Set(), relationships: new Set() };
@@ -286,7 +312,7 @@ export async function analyzeRevision({
     }
   }
 
-  const verified = officialRevision(revision);
+  const informative = informativeSections(source.sections);
   for (const sections of sourceBatches) {
     const result = await extract(model, 'knowledge', sections, [], timeoutMs, signal);
     coverage.knowledgeRequests += 1;
@@ -306,7 +332,7 @@ export async function analyzeRevision({
         continue;
       }
       const summary = item.summary.trim();
-      const classification = classifyRequirement(item.kind, evidence.quote, revision, verified);
+      const classification = classifyRequirement(item.kind, evidence.quote, revision, informative.has(evidence.sectionId));
       const normative = classification === 'requirement' || classification === 'recommendation';
       retain(requirements, { summary, classification, normative, evidence },
         seen.requirements, [classification, summary], evidence);
@@ -315,7 +341,9 @@ export async function analyzeRevision({
   coverage.processedSections = coverage.totalSections;
 
   const relationshipBudget = Math.min(maxRelationshipRequests, maxRequests - coverage.knowledgeRequests);
-  if (counterparts.size && maxCandidateChunks > 0 && maxRelationshipRequests > 0) {
+  const comparisonEnabled = counterparts.size > 0 && maxCandidateChunks > 0;
+  coverage.relationshipRequestBudgetExhausted = comparisonEnabled && relationshipBudget === 0;
+  if (comparisonEnabled && relationshipBudget > 0) {
     // Reserve part of each comparison input for the counterpart excerpts.
     const sourceLimit = Math.ceil(payloadLimit / 2);
     const candidateLimit = payloadLimit - sourceLimit;
@@ -324,16 +352,22 @@ export async function analyzeRevision({
     const targets = [...counterparts.values()].sort((left, right) =>
       left.revision.documentId.localeCompare(right.revision.documentId)
       || left.revision.revisionId.localeCompare(right.revision.revisionId));
+    const excludeSource = () => { coverage.relationshipSourceSectionsExcluded += 1; };
+    const excludeTarget = () => { coverage.relationshipTargetSectionsExcluded += 1; };
     for (const publication of targets) {
-      for (const chunk of sectionChunks(publication, maxSectionChars, candidateLimit, true)) {
+      for (const chunk of sectionChunks(publication, maxSectionChars, candidateLimit, excludeTarget)) {
         candidates.push({ chunk, cost: JSON.stringify(chunk).length, terms: words(chunk.text) });
       }
     }
-    for (const sections of batchSections(source, maxSectionChars, sourceLimit, true)) {
+    for (const sections of batchSections(source, maxSectionChars, sourceLimit, excludeSource)) {
+      if (comparisons.length >= relationshipBudget) {
+        coverage.relationshipBatchesOverBudget += 1;
+        coverage.relationshipRequestBudgetExhausted = true;
+        continue;
+      }
       const remaining = maxInputChars - JSON.stringify({ sections, candidates: [] }).length;
       const selected = selectCandidates(sections, candidates, citedBySection, globallyCited, maxCandidateChunks, remaining);
       if (selected.length === 0) coverage.relationshipBatchesWithoutCandidates += 1;
-      else if (comparisons.length >= relationshipBudget) coverage.relationshipBatchesOverBudget += 1;
       else comparisons.push({ sections, selected });
     }
     for (const { sections, selected } of comparisons) {
