@@ -40,6 +40,58 @@ test('anchors canonical references to the original section', async () => {
   }
 });
 
+test('preserves the complete citation and source range for 3GPP multipart specifications', async () => {
+  const docx = new AdmZip(await fixture('sample-clause.docx'));
+  const xml = docx.readAsText('word/document.xml').replace('3GPP TS 38.331', '3GPP TS 38.101-1, TS 38.101-2 and TS 38.101-12');
+  docx.updateFile('word/document.xml', Buffer.from(xml));
+  const { sections, references } = await parseEdition({ filename: 'multipart.docx', bytes: docx.toBuffer() });
+  const multipart = references.filter(({ authority }) => authority === '3GPP');
+  assert.deepEqual(multipart.map(({ code }) => code), ['TS 38.101-1', 'TS 38.101-2', 'TS 38.101-12']);
+  assert.deepEqual(multipart.map(({ quote, locations: [location] }) =>
+    [quote, sections[1].text.slice(location.start, location.end), xml.includes(quote)]), [
+    ['3GPP TS 38.101-1', '3GPP TS 38.101-1', true],
+    ['TS 38.101-2', 'TS 38.101-2', true],
+    ['TS 38.101-12', 'TS 38.101-12', true],
+  ]);
+});
+
+test('derives automatic DOCX clause numbers from direct and styled multilevel numbering', async () => {
+  const docx = new AdmZip(await fixture('sample-clause.docx'));
+  const word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  docx.updateFile('word/styles.xml', Buffer.from(`<w:styles xmlns:w="${word}">
+    <w:style w:type="paragraph" w:styleId="ClauseTop"><w:basedOn w:val="Heading1"/>
+      <w:pPr><w:numPr><w:numId w:val="7"/></w:numPr></w:pPr></w:style>
+    <w:style w:type="paragraph" w:styleId="ClauseChild"><w:basedOn w:val="ClauseTop"/></w:style>
+  </w:styles>`));
+  docx.addFile('word/numbering.xml', Buffer.from(`<w:numbering xmlns:w="${word}">
+    <w:abstractNum w:abstractNumId="3">
+      <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>
+        <w:pStyle w:val="ClauseTop"/><w:lvlText w:val="%1."/></w:lvl>
+      <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/>
+        <w:pStyle w:val="ClauseChild"/><w:lvlText w:val="%1.%2"/></w:lvl>
+    </w:abstractNum>
+    <w:num w:numId="7"><w:abstractNumId w:val="3"/><w:lvlOverride w:ilvl="0">
+      <w:startOverride w:val="2"/></w:lvlOverride></w:num>
+  </w:numbering>`));
+  docx.updateFile('word/document.xml', Buffer.from(`<w:document xmlns:w="${word}"><w:body>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="7"/></w:numPr></w:pPr>
+      <w:r><w:t>Scope</w:t></w:r></w:p>
+    <w:p><w:pPr><w:pStyle w:val="ClauseChild"/></w:pPr><w:r><w:t>Subclause</w:t></w:r></w:p>
+    <w:p><w:pPr><w:pStyle w:val="ClauseChild"/></w:pPr><w:r><w:t>Another subclause</w:t></w:r></w:p>
+    <w:p><w:pPr><w:pStyle w:val="ClauseTop"/></w:pPr><w:r><w:t>References</w:t></w:r></w:p>
+    <w:p><w:pPr><w:pStyle w:val="ClauseChild"/></w:pPr><w:r><w:t>Documents</w:t></w:r></w:p>
+  </w:body></w:document>`));
+  const { sections } = await parseEdition({ filename: 'automatic.docx', bytes: docx.toBuffer() });
+  assert.deepEqual(sections.map(({ id, number, title }) => [id, number, title]), [
+    ['clause-2', '2', 'Scope'], ['clause-2.1', '2.1', 'Subclause'], ['clause-2.2', '2.2', 'Another subclause'],
+    ['clause-3', '3', 'References'], ['clause-3.1', '3.1', 'Documents'],
+  ]);
+  assert.equal(sections[0].text, 'Scope');
+  assert.deepEqual(sections[0].locations[0], {
+    kind: 'docx', part: 'word/document.xml', paragraph: 0, start: 0, end: 5, sourceStart: 0, sourceEnd: 5,
+  });
+});
+
 test('selects the archive-named original and retains the member path in anchors', async () => {
   const { sections } = await parse('sample-edition.zip');
   assert.equal(sections[0].locations[0].entry, 'original/sample-edition.docx');
@@ -62,6 +114,14 @@ test('anchors PDF text and references across page boundaries', async () => {
   assert.equal(sections[0].text.slice(last.start, last.end), 'M.2160-0');
   assert.deepEqual([last.sourceStart, last.sourceEnd], [0, 8]);
   assert.ok(Number.isInteger(last.item));
+});
+
+test('uses the actual PDF clauses when contents rows omit dot leaders', async () => {
+  const { sections } = await parse('sample-text.pdf');
+  assert.deepEqual(sections.slice(0, 2).map(({ id, title }) => [id, title]), [
+    ['clause-1', 'Scope'], ['clause-2', 'Definitions'],
+  ]);
+  assert.ok(sections.every(({ id }) => id !== 'clause-1-2' && id !== 'clause-2-2'));
 });
 
 test('keeps PDF superscripts in headings and leaves footnotes and numeric table rows in clause text', async () => {

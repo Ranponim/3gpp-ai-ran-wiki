@@ -103,6 +103,10 @@ function docxStyles(bytes) {
       } else if (style && name === 'name') style.name = value;
       else if (style && name === 'basedOn') style.parent = value;
       else if (style && name === 'outlineLvl') style.outline = Number(value);
+      else if (style && path.at(-2) === 'numPr' && path.at(-3) === 'pPr') {
+        if (name === 'numId') style.numId = value;
+        if (name === 'ilvl') style.level = Number(value);
+      }
     },
     close(name) {
       if (name === 'style') style = undefined;
@@ -111,24 +115,101 @@ function docxStyles(bytes) {
   return styles;
 }
 
-function paragraphRole(paragraph, styles) {
-  const visited = new Set();
+function docxNumbering(bytes) {
+  if (!bytes) return () => undefined;
+  const definitions = new Map();
+  const instances = new Map();
+  let definition;
+  let instance;
+  let override;
+  let level;
+  readWordXml(bytes, {
+    open(name, path, attribute) {
+      const parent = path.at(-2);
+      const value = attribute('val');
+      if (name === 'abstractNum' && parent === 'numbering') {
+        definition = [];
+        definitions.set(attribute('abstractNumId'), definition);
+      } else if (name === 'num' && parent === 'numbering') {
+        instance = { overrides: [], counts: [] };
+        instances.set(attribute('numId'), instance);
+      } else if (name === 'lvlOverride' && instance) {
+        override = {};
+        instance.overrides[Number(attribute('ilvl'))] = override;
+      } else if (name === 'lvl') {
+        level = {};
+        if (override) override.level = level;
+        else if (definition) definition[Number(attribute('ilvl'))] = level;
+      } else if (name === 'abstractNumId' && instance) instance.definitionId = value;
+      else if (name === 'startOverride' && override) override.start = Number(value);
+      else if (level && parent === 'lvl') {
+        if (name === 'start') level.start = Number(value);
+        if (name === 'lvlRestart') level.restart = Number(value);
+        if (name === 'lvlText') level.template = value;
+        if (name === 'numFmt') level.format = value;
+        if (name === 'pStyle') level.style = value;
+      }
+    },
+    close(name) {
+      if (name === 'abstractNum') definition = undefined;
+      if (name === 'num') instance = undefined;
+      if (name === 'lvlOverride') override = undefined;
+      if (name === 'lvl') level = undefined;
+    },
+  });
+
+  for (const instance of instances.values()) {
+    const base = definitions.get(instance.definitionId) ?? [];
+    instance.levels = Array.from({ length: 9 }, (_, index) => {
+      const override = instance.overrides[index];
+      const level = { ...base[index], ...override?.level };
+      return { ...level, start: override?.start ?? level.start ?? 0 };
+    });
+  }
+
+  return ({ numId, directLevel, styleLevel, styleIds }) => {
+    const instance = numId !== '0' && instances.get(numId);
+    if (!instance) return undefined;
+    const { levels, counts } = instance;
+    const linked = styleIds.map((id) => levels.findIndex(({ style }) => style === id)).find((index) => index !== -1);
+    const index = directLevel ?? linked ?? styleLevel ?? 0;
+    const level = levels[index];
+    if (!level) return undefined;
+    for (let child = index + 1; child < levels.length; child += 1) {
+      if (index < (levels[child].restart ?? child)) counts[child] = undefined;
+    }
+    counts[index] = counts[index] === undefined ? level.start : counts[index] + 1;
+    if (level.format !== 'decimal' || !/^%[1-9](?:\.%[1-9])*\.?$/.test(level.template ?? '')) return undefined;
+    return level.template.replace(/%([1-9])/g, (_, placeholder) => {
+      const slot = Number(placeholder) - 1;
+      return counts[slot] ?? levels[slot].start;
+    }).replace(/\.$/, '');
+  };
+}
+
+function paragraphFormatting(paragraph, styles) {
+  const styleIds = new Set();
   let id = paragraph.style;
   let heading = paragraph.outline >= 0 && paragraph.outline < 9;
-  if (paragraph.toc) return 'toc';
-  while (id && !visited.has(id)) {
-    visited.add(id);
-    const { name = '', outline, parent } = styles.get(id) ?? {};
-    if (/^toc(?:\s*\d|\s*heading\b)/i.test(id) || /^toc(?:\s*\d|\s*heading\b)/i.test(name)) return 'toc';
+  let numId = paragraph.numId;
+  let styleLevel;
+  if (paragraph.toc) return { role: 'toc' };
+  while (id && !styleIds.has(id)) {
+    styleIds.add(id);
+    const style = styles.get(id) ?? {};
+    const { name = '', outline, parent } = style;
+    if (/^toc(?:\s*\d|\s*heading\b)/i.test(id) || /^toc(?:\s*\d|\s*heading\b)/i.test(name)) return { role: 'toc' };
     if (/^heading\s*[1-9]$/i.test(id) || /^heading\s*[1-9]$/i.test(name) || (outline >= 0 && outline < 9)) {
       heading = true;
     }
+    numId ??= style.numId;
+    styleLevel ??= style.level;
     id = parent;
   }
-  return heading ? 'heading' : 'body';
+  return { role: heading ? 'heading' : 'body', numId, directLevel: paragraph.level, styleLevel, styleIds: [...styleIds] };
 }
 
-function documentBlocks(bytes, styles, entry) {
+function documentBlocks(bytes, styles, nextNumber, entry) {
   const blocks = [];
   const paragraphs = [];
   const tables = [];
@@ -162,6 +243,9 @@ function documentBlocks(bytes, styles, entry) {
       } else if (current() && parent === 'pPr') {
         if (name === 'pStyle') current().style = attribute('val');
         if (name === 'outlineLvl') current().outline = Number(attribute('val'));
+      } else if (current() && parent === 'numPr' && path.at(-3) === 'pPr') {
+        if (name === 'numId') current().numId = attribute('val');
+        if (name === 'ilvl') current().level = Number(attribute('val'));
       } else if (current() && parent === 'r') {
         if (name === 'tab') current().text += '\t';
         if (name === 'br' || name === 'cr') current().text += '\n';
@@ -184,7 +268,10 @@ function documentBlocks(bytes, styles, entry) {
     },
   });
   for (const block of blocks) {
-    if (block.location) block.role = paragraphRole(block, styles);
+    if (!block.location) continue;
+    const formatting = paragraphFormatting(block, styles);
+    block.role = formatting.role;
+    if (block.role !== 'toc') block.number = nextNumber(formatting);
   }
   const hasHeadings = blocks.some(({ role }) => role === 'heading');
   return blocks.flatMap((block) => {
@@ -196,7 +283,7 @@ function documentBlocks(bytes, styles, entry) {
     if (block.role === 'toc') return [];
     const heading = !block.cell && block.role === 'heading';
     return [{ parts: [{ text: block.text, location: block.location }],
-      heading: hasHeadings || block.cell ? heading : undefined }];
+      heading: hasHeadings || block.cell ? heading : undefined, number: block.number }];
   });
 }
 
@@ -204,9 +291,11 @@ async function readDocx(bytes, entry) {
   return withZip(bytes, async (entries, readEntry) => {
     const document = entries.get(documentPart);
     const styles = entries.get('word/styles.xml');
+    const numbering = entries.get('word/numbering.xml');
     if (!document) throw new Error('DOCX has no main document part');
     return documentBlocks(await readEntry(document, 24 * MiB),
-      docxStyles(styles && await readEntry(styles, 2 * MiB)), entry);
+      docxStyles(styles && await readEntry(styles, 2 * MiB)),
+      docxNumbering(numbering && await readEntry(numbering, 2 * MiB)), entry);
   });
 }
 
@@ -229,8 +318,9 @@ function pageLines(content, page, entry, height) {
         line.y = y;
       }
       if (line.firstFontSize < line.fontSize * 0.85) line.heading = false;
-      const gap = previous && x - previous.right > Math.max(0.8, fontSize * 0.13);
-      const separated = previous && (gap || previous.trailingSpace || /^\s/u.test(str));
+      const gap = previous ? x - previous.right : 0;
+      line.pageNumberColumn = gap > fontSize * 4 && /^\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(str);
+      const separated = previous && (gap > Math.max(0.8, fontSize * 0.13) || previous.trailingSpace || /^\s/u.test(str));
       line.parts.push({ text: str, separator: separated ? ' ' : '',
         location: { kind: 'pdf', page, item, ...(entry && { entry }) } });
       previous = { right: x + width, trailingSpace: /\s$/u.test(str) };
@@ -332,7 +422,11 @@ function makeSections(blocks) {
       text: '', locations: [], tables: [] };
     sections.push(current);
   }
-  for (const { parts, table, heading } of blocks) {
+  const lastLine = new Map();
+  for (const [index, { parts }] of blocks.entries()) {
+    if (parts?.[0].location.kind === 'pdf') lastLine.set(blockText(parts), index);
+  }
+  for (const [index, { parts, table, heading, number, pageNumberColumn }] of blocks.entries()) {
     if (table) {
       if (!current) start({ id: 'document', number: null, title: 'Document' });
       current.tables.push(table);
@@ -345,8 +439,14 @@ function makeSections(blocks) {
       continue;
     }
     if (/(?:\.\s*){3,}\s*\d+\s*$/.test(text)) continue;
-    const next = heading === false ? undefined : clauseHeading(text, heading === true);
-    if (inContents && !next) continue;
+    let next;
+    if (heading && number) next = { id: `clause-${number}`, number, title: text };
+    else if (heading !== false) next = clauseHeading(text, heading === true);
+    if (inContents) {
+      const pageSuffix = /\s+(?:\d+|[ivxlcdm]+)$/i.exec(text);
+      const repeatedTitle = pageSuffix && lastLine.get(text.slice(0, pageSuffix.index)) > index;
+      if (!next || pageNumberColumn || repeatedTitle) continue;
+    }
     if (next) {
       inContents = false;
       start(next);
@@ -357,7 +457,7 @@ function makeSections(blocks) {
   return sections.filter(({ text }) => /[\p{L}\p{N}]/u.test(text));
 }
 
-const explicitReference = /\b(?:(?:3GPP\s+)?(TS|TR)\s*(\d{2})\s*[.-]\s*(\d[\dA-Z]{2})(?:\s*-\s*([\dA-Z]{2}))?|(ITU-[RT])\s+([A-Z]+)\s*[.-]\s*(\d+)(?:\s*-\s*\d+)?)\b/gi;
+const explicitReference = /\b(?:(?:3GPP\s+)?(TS|TR)\s*(\d{2})\s*[.-]\s*(\d[\dA-Z]{2})(?:\s*-\s*([\dA-Z]{1,2}))?|(ITU-[RT])\s+([A-Z]+)\s*[.-]\s*(\d+)(?:\s*-\s*\d+)?)\b/gi;
 
 function clipLocation(location, start, end) {
   const left = Math.max(location.start, start);
