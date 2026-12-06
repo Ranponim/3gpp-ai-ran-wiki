@@ -214,7 +214,11 @@ export async function listEditions(candidate, options = {}) {
       delete redirects[selector.productId];
       if (edition) observed.push(edition);
     } catch (error) {
-      if (error.code !== 'REQUEST_BUDGET') throw error;
+      if (error.code !== 'REQUEST_BUDGET') {
+        if (!redirects[selector.productId]) throw error;
+        // The saved destination may have expired. Retry this selector at its canonical URL.
+        delete redirects[selector.productId];
+      }
       const pending = selectors.slice(index + 1).map(({ productId }) => productId);
       if (transport.requester.requests > before) pending.push(selector.productId);
       else pending.unshift(selector.productId);

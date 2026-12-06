@@ -444,6 +444,34 @@ test('four two-request ITU collections acquire the newest edition despite an old
   assert.ok(requests.includes(target));
 });
 
+test('an ITU selector recovers after a saved redirect target returns 403', async (t) => {
+  const store = await openTestStore(t);
+  const [candidate] = await ituAdapter.discover({ track: '6g', fetchPage: fixtureFetch, ...noWait });
+  store.upsertCandidate({ ...candidate, track: '6g', status: 'admitted' });
+  const target = reportEdition + '&temporary=1';
+  let redirected = false;
+  const requests = [];
+  const fetchPage = async (url) => {
+    requests.push(url);
+    if (url === target) return new Response(null, { status: 403 });
+    if (url === reportEdition && !redirected) {
+      redirected = true;
+      return new Response(null, { status: 302, headers: { Location: target } });
+    }
+    return fixtureFetch(url);
+  };
+  const collect = (now) => collectEditions({
+    store, now, fetchPage, budget: { ...instantBudget, maxRequests: 2 },
+    adapters: { 'ITU-R': { listEditions: ituAdapter.listEditions } },
+  });
+  assert.deepEqual((await collect(1000)).jobs, []);
+  const failed = await collect(1001);
+  assert.ok(failed.errors.some(({ message }) => message.includes('403')));
+  const recovered = await collect(1002);
+  assert.deepEqual(recovered.jobs.map(({ edition }) => edition.editionKey), ['R-REP-M.2576-2026']);
+  assert.deepEqual(requests, [report, reportEdition, report, target, report, reportEdition]);
+});
+
 test('collection retains partial editions and rotates past an expensive source across runs', async (t) => {
   const store = await openTestStore(t);
   const [candidate] = await ituAdapter.discover({ track: '6g', fetchPage: fixtureFetch, ...noWait });
