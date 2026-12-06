@@ -1,0 +1,70 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 3 /Kids [4 0 R 6 0 R 8 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 247 >>
+stream
+BT /F1 12 Tf 50 740 Td (TABLE OF CONTENTS) Tj ET
+BT /F1 12 Tf 50 720 Td (1 Scope .......... 1) Tj ET
+BT /F1 12 Tf 50 690 Td (1 Scope) Tj ET
+BT /F1 12 Tf 50 670 Td (The network shall support) Tj ET
+BT /F1 12 Tf 50 650 Td (handover. See ITU-R) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 139 >>
+stream
+BT /F1 12 Tf 50 740 Td (M.2160-0.) Tj ET
+BT /F1 12 Tf 50 700 Td (2 Definitions) Tj ET
+BT /F1 12 Tf 50 680 Td (An example definition.) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 477 >>
+stream
+BT /F1 12 Tf 50 740 Td (4.2) Tj ET
+BT /F1 12 Tf 90 740 Td (5) Tj ET
+BT /F1 8 Tf 96.672 744 Td (th) Tj ET
+BT /F1 12 Tf 107 740 Td (percentile user data rate) Tj ET
+BT /F1 9 Tf 50 712 Td (2) Tj ET
+BT /F1 11 Tf 62 709 Td (The equation is valid for both configurations) Tj ET
+BT /F1 12 Tf 50 680 Td (0.675) Tj ET
+BT /F1 12 Tf 135 680 Td (500) Tj ET
+BT /F1 12 Tf 50 650 Td (Annex A) Tj ET
+BT /F1 12 Tf 50 630 Td (1 Scope) Tj ET
+BT /F1 12 Tf 50 610 Td (Supplementary material.) Tj ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000000621 00000 n 
+0000000747 00000 n 
+0000000937 00000 n 
+0000001063 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+1591
+%%EOF
