@@ -409,6 +409,41 @@ test('capped ITU sweeps queue the same current edition as a complete uncapped li
   assert.equal(cappedStore.getEdition(candidate.documentId, current).officialStatus, 'withdrawn');
 });
 
+test('four two-request ITU collections acquire the newest edition despite an older selector redirect', async (t) => {
+  const store = await openTestStore(t);
+  const newest = 'R-REC-M.2150-3-202602-I';
+  const older = 'R-REC-M.2150-2-202312-I';
+  const olderUrl = `https://www.itu.int/rec/${older}/en`;
+  const target = olderUrl + '?view=detail';
+  const listing = `
+    <tr><td><a href="/rec/${newest}/en">M.2150-3 (02/2026)</a></td><td>In force</td></tr>
+    <tr><td><a href="${olderUrl}">M.2150-2 (12/2023)</a></td><td>Superseded</td></tr>`;
+  const requests = [];
+  const fetchPage = async (url) => {
+    requests.push(url);
+    if (url === legacyRecommendation) return new Response(listing);
+    if (url === olderUrl) return new Response(null, { status: 302, headers: { Location: target } });
+    const product = new URL(url).pathname.split('/')[2];
+    return new Response(`<a href="/dms_pubrec/itu-r/rec/m/${product}!!PDF-E.pdf">PDF</a>`);
+  };
+  store.upsertCandidate({
+    documentId: 'itu-r-m2150', authority: 'ITU-R', code: 'ITU-R M.2150',
+    sourceUrl: legacyRecommendation, documentType: 'recommendation',
+    track: 'legacy', status: 'admitted', reason: 'Existing catalog',
+  });
+  for (let round = 0; round < 4; round += 1) {
+    const before = requests.length;
+    const result = await collectEditions({
+      store, now: 1000 + round, fetchPage, budget: { ...instantBudget, maxRequests: 2 },
+      adapters: { 'ITU-R': { listEditions: ituAdapter.listEditions } },
+    });
+    assert.equal(result.requests, requests.length - before);
+    assert.ok(result.requests <= 2);
+  }
+  assert.deepEqual(store.listJobs().map(({ edition }) => edition.editionKey), [newest]);
+  assert.ok(requests.includes(target));
+});
+
 test('collection retains partial editions and rotates past an expensive source across runs', async (t) => {
   const store = await openTestStore(t);
   const [candidate] = await ituAdapter.discover({ track: '6g', fetchPage: fixtureFetch, ...noWait });

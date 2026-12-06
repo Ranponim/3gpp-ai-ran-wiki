@@ -201,20 +201,25 @@ export async function listEditions(candidate, options = {}) {
   const remaining = checkpoint?.remaining?.map((id) => byId.get(id)).filter(Boolean);
   const selectors = remaining?.length ? remaining : ordered;
   const reviewed = remaining?.length ? checkpoint.reviewed ?? [] : [];
+  const redirects = { ...checkpoint?.redirects };
   const observed = [];
   let continuation = null;
   for (let index = 0; index < selectors.length; index += 1) {
     const selector = selectors[index];
     const before = transport.requester.requests;
     try {
-      const edition = await readEdition(candidate, selector, transport);
+      const edition = await readEdition(candidate, selector, {
+        ...transport, redirectContinuation: redirects[selector.productId],
+      });
+      delete redirects[selector.productId];
       if (edition) observed.push(edition);
     } catch (error) {
       if (error.code !== 'REQUEST_BUDGET') throw error;
       const pending = selectors.slice(index + 1).map(({ productId }) => productId);
       if (transport.requester.requests > before) pending.push(selector.productId);
       else pending.unshift(selector.productId);
-      continuation = { fingerprint, remaining: pending, reviewed: [...reviewed, ...observed] };
+      if (error.redirectContinuation) redirects[selector.productId] = error.redirectContinuation;
+      continuation = { fingerprint, remaining: pending, reviewed: [...reviewed, ...observed], redirects };
       if (observed.length === 0) {
         transport.onContinuation?.(continuation);
         throw error;

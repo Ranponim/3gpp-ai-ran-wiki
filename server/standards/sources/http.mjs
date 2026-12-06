@@ -106,18 +106,23 @@ export function createOfficialRequester({
         get: (value, options) => requester.get(value, options, ceiling),
       };
     },
-    async get(value, { authority, maxBytes = pageLimit, validators, accept = 'text/html' } = {}, ceiling = maxRequests) {
+    async get(value, { authority, maxBytes = pageLimit, validators, accept = 'text/html', redirectContinuation } = {}, ceiling = maxRequests) {
       budgetInteger(maxBytes, 'maxBytes', 1);
       let url = checkedUrl(value, authority);
+      const followed = budgetInteger(redirectContinuation?.followed ?? 0, 'redirect count', 0);
+      if (followed > maxRedirects) throw sourceError('SOURCE_REDIRECT', 'Official source redirect limit reached');
+      if (redirectContinuation) url = checkedUrl(redirectContinuation.url, authority);
       const timeout = new AbortController();
       const requestSignal = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal;
       const timer = setTimeout(() => timeout.abort(sourceError('SOURCE_TIMEOUT', 'Official source request timed out')), timeoutMs);
 
       async function transfer() {
-        for (let redirects = 0; ; redirects += 1) {
+        for (let redirects = followed; ; redirects += 1) {
           requestSignal.throwIfAborted();
           if (requests >= Math.min(maxRequests, ceiling)) {
-            throw sourceError('REQUEST_BUDGET', 'Official request budget exhausted');
+            throw sourceError('REQUEST_BUDGET', 'Official request budget exhausted', {
+              redirectContinuation: redirects ? { url: url.href, followed: redirects } : undefined,
+            });
           }
           requests += 1;
           const interval = typeof hostIntervalMs === 'number' ? hostIntervalMs : hostIntervalMs[url.hostname] ?? 200;
@@ -185,10 +190,10 @@ export function withRequester(options) {
   return options.requester ? options : { ...options, requester: createOfficialRequester(options) };
 }
 
-export async function readMarkup(value, authority, { requester, maxPageBytes, ...transport } = {}) {
+export async function readMarkup(value, authority, { requester, maxPageBytes, redirectContinuation, ...transport } = {}) {
   const client = requester ?? createOfficialRequester(transport);
   try {
-    const { bytes, finalUrl } = await client.get(value, { authority, maxBytes: maxPageBytes });
+    const { bytes, finalUrl } = await client.get(value, { authority, maxBytes: maxPageBytes, redirectContinuation });
     return { html: bytes.toString('utf8'), finalUrl };
   } catch (error) {
     if (error.status === 404 || error.status === 410) return null;
