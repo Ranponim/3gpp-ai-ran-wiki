@@ -2,6 +2,7 @@ import { compareDefaultEditions, compareEditions, compareReleases, documentIdFor
 import { threeGppAdapter, threeGppDocumentId } from './sources/3gpp.mjs';
 import { ituAdapter } from './sources/itu.mjs';
 import { budgetInteger, createOfficialRequester, officialUrl, sourceError } from './sources/http.mjs';
+import { classifyRan } from './ran-scope.mjs';
 
 export const officialAdapters = { '3GPP': threeGppAdapter, 'ITU-R': ituAdapter, 'ITU-T': ituAdapter };
 const day = 24 * 60 * 60 * 1000;
@@ -26,17 +27,18 @@ export function classifyCandidate(metadata, enabledTracks = ['6g']) {
   const tracks = new Set(enabledTracks);
   if (!canonicalDocumentId(authority, code) || !officialUrl(sourceUrl, authority)
       || !supportedDocumentTypes.has(String(documentType).toLowerCase())) return null;
+  const ran = tracks.has('ran') ? classifyRan(metadata) : null;
 
   if (tracks.has('6g')) {
     if (scopeEvidence?.track === '6g' && officialUrl(scopeEvidence.url, authority)
         && ['work-item', 'official-list'].includes(scopeEvidence.kind)) {
-      return { track: '6g', reason: metadata.reason };
+      return { track: '6g', reason: metadata.reason, ...ran };
     }
     if (/\b(?:6G|IMT(?:[\s\u2010-\u2015-]+|\s+for\s+)2030)\b/i.test(`${title} ${scope}`)) {
-      return { track: '6g', reason: 'Explicit 6G or IMT-2030 scope in official metadata' };
+      return { track: '6g', reason: 'Explicit 6G or IMT-2030 scope in official metadata', ...ran };
     }
   }
-  return null;
+  return ran && { track: 'ran', reason: 'RAN protocol scope in official 3GPP metadata', ...ran };
 }
 
 export async function resolveCitation(citation, { adapters = officialAdapters, ...options } = {}) {
@@ -122,6 +124,9 @@ export async function collectEditions({
   function admit(candidate) {
     const previous = known.get(candidate.documentId);
     const scope = classifyCandidate(candidate, enabledTracks);
+    if (previous?.status === 'admitted' && ['6g', 'legacy'].includes(previous.track) && scope?.track === 'ran') {
+      return save({ ...candidate, ...scope, ...previous, ranLayers: scope.ranLayers, ranSectionOnly: scope.ranSectionOnly });
+    }
     if (scope) return save({ ...candidate, ...scope, status: 'admitted' });
     if (previous?.status === 'admitted') {
       return save({ ...candidate, track: previous.track, reason: previous.reason, status: previous.status });

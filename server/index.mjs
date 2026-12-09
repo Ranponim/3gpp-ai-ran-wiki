@@ -21,7 +21,10 @@ function project() {
 project();
 app.use(express.json({ limit: '1mb' }));
 app.get('/api/wiki/summary', (_req, res) =>
-  res.json({ ...buildWikiView(store), watcherIntervalSec: config.intervalMs / 1000 }),
+  res.json({
+    ...buildWikiView(store, { phase2Enabled: config.enabledTracks.includes('ran') }),
+    watcherIntervalSec: config.intervalMs / 1000,
+  }),
 );
 app.get('/api/wiki/docs/:id/versions', (req, res) => {
   if (!store.getReadingState(req.params.id)) return res.sendStatus(404);
@@ -65,11 +68,6 @@ app.post('/api/wiki/docs/:id/reading-state', (req, res) => {
   project();
   res.json(state);
 });
-
-// Retired browser intake routes until the reader migration is complete.
-app.post(['/api/wiki/drop', '/api/wiki/sync', '/api/wiki/fetch-official/:id'], (_req, res) =>
-  res.sendStatus(410),
-);
 
 app.use('/api', (_req, res) => res.sendStatus(404));
 const dist = path.join(ROOT_DIR, 'dist');

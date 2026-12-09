@@ -17,6 +17,7 @@ function integer(env, name, fallback, minimum = 0) {
 export function collectionConfig(env = process.env) {
   return {
     dataDir: path.resolve(env.WIKI_DATA_DIR || WIKI_DIR),
+    enabledTracks: env.WIKI_ENABLE_RAN === '1' ? ['6g', 'ran'] : ['6g'],
     intervalMs: integer(env, 'WIKI_COLLECTION_INTERVAL_MS', 6 * 3600_000),
     maxJobs: integer(env, 'WIKI_MAX_JOBS', 8),
     retryMs: integer(env, 'WIKI_RETRY_MS', 60_000, 1),
@@ -97,7 +98,7 @@ async function main() {
       : await openWiki(config);
     if (dry) store.importLegacy({});
     const result = dry
-      ? await collectEditions({ store, budget: config.discovery, enabledTracks: ['6g'] })
+      ? await collectEditions({ store, budget: config.discovery, enabledTracks: config.enabledTracks })
       : await runCollection({ store, config, model: configuredModel() });
     const output = dry
       ? {

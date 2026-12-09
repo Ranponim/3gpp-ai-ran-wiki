@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshCw, Search, Layers, BookOpen, FolderSync } from 'lucide-react';
+import { Search, Layers, BookOpen, LibraryBig } from 'lucide-react';
 
 export type AppView = 'overview' | 'reader' | 'wiki';
 
@@ -7,9 +7,7 @@ export interface TopNavProps {
   readonly activeView: AppView;
   readonly onSelectView: (view: AppView) => void;
   readonly totalSpecs: number;
-  readonly backendConnected: boolean;
-  readonly syncing: boolean;
-  readonly onSync: () => void;
+  readonly connection: 'loading' | 'connected' | 'offline';
   readonly onOpenSearch: () => void;
   readonly activeSpecCode?: string;
 }
@@ -18,16 +16,14 @@ export const TopNav: React.FC<TopNavProps> = ({
   activeView,
   onSelectView,
   totalSpecs,
-  backendConnected,
-  syncing,
-  onSync,
+  connection,
   onOpenSearch,
   activeSpecCode,
 }) => {
   const navItems: { id: AppView; label: string; mobileLabel: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Topology & Index', mobileLabel: 'Topology', icon: <Layers className="h-4 w-4" /> },
     { id: 'reader', label: 'Document Reader', mobileLabel: 'Reader', icon: <BookOpen className="h-4 w-4" /> },
-    { id: 'wiki', label: 'LLM Wiki & Drop', mobileLabel: 'LLM Wiki', icon: <FolderSync className="h-4 w-4" /> },
+    { id: 'wiki', label: 'LLM Wiki', mobileLabel: 'LLM Wiki', icon: <LibraryBig className="h-4 w-4" /> },
   ];
 
   return (
@@ -78,6 +74,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           <button
             type="button"
             onClick={onOpenSearch}
+            aria-label="규격 검색"
             className="flex items-center gap-2.5 rounded-lg border border-white/10 bg-[#0b0e14] px-3 py-1.5 text-[13px] text-[#8d909e] transition-colors hover:border-white/20 hover:text-[#e1e2eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5b8def]"
           >
             <Search className="h-3.5 w-3.5 text-[#8d909e]" />
@@ -90,23 +87,15 @@ export const TopNav: React.FC<TopNavProps> = ({
           <div className="hidden items-center gap-2 rounded-lg border border-white/8 bg-[#151a22] px-3 py-1.5 font-mono text-[11px] text-[#c3c6d4] lg:flex">
             <span
               className={`h-2 w-2 rounded-full ${
-                backendConnected ? 'bg-[#5b8def]' : 'bg-[#ffb960]'
+                connection === 'connected' ? 'bg-[#5b8def]' : 'bg-[#ffb960]'
               }`}
             />
             <span className="tabular-nums whitespace-nowrap">
-              {totalSpecs} Specs · {backendConnected ? 'LLM Wiki Live' : 'Static Snapshot'}
+              {totalSpecs} Specs · {{ loading: '연결 중', connected: '서버 연결됨', offline: '연결 끊김' }[connection]}
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={onSync}
-            disabled={syncing || !backendConnected}
-            title={backendConnected ? 'Drop 폴더 스캔 및 위키 동기화' : '백엔드 연결 시 동기화 가능'}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#191c22] text-[#c3c6d4] transition-colors hover:border-[#5b8def]/40 hover:text-[#aec6ff] disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-          </button>
+
         </div>
       </div>
 

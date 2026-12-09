@@ -6,6 +6,7 @@ import { analyzeRevision } from './analyze.mjs';
 import { parseEdition } from './parse.mjs';
 import { diffSections } from './diff.mjs';
 import { projectWiki } from './wiki-view.mjs';
+import { selectRanSections } from './ran-scope.mjs';
 
 const acquisitionFields = [
   'authority',
@@ -168,7 +169,7 @@ export async function runCollection({ store, adapters = officialAdapters, model,
     const discovery = await collectEditions({
       store,
       adapters,
-      enabledTracks: ['6g'],
+      enabledTracks: config.enabledTracks,
       budget: config.discovery,
       fetchPage: config.fetchPage,
       signal,
@@ -202,14 +203,16 @@ export async function runCollection({ store, adapters = officialAdapters, model,
         let publication = { revision };
         if (!store.getPublication(edition.documentId, revision.revisionId)) {
           const parsed = await parseEdition(acquired);
+          const scoped = revision.track === 'ran' && revision.ranSectionOnly ? selectRanSections(parsed) : parsed;
           const analysis = await analyzeRevision({
             revision,
-            parsed,
+            parsed: scoped,
             model,
             budget: config.analysis,
             signal,
             relatedPublications: history(store),
           });
+          if (scoped !== parsed) analysis.coverage.scopeExcludedSections = parsed.sections.length - scoped.sections.length;
           const baseline = store.findBaseline(revision);
           publication = {
             revision,

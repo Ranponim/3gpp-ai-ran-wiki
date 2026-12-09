@@ -59,6 +59,7 @@ function readerSpec(store, legacy, p, latest) {
   const r = p.revision;
   const title = r.title ?? store.getCandidate(r.documentId)?.title ?? r.code;
   const itu = r.authority.startsWith('ITU');
+  const ran = r.track === 'ran';
   const types = { ts: 'TS', tr: 'TR', report: 'Report', recommendation: 'Recommendation' };
   const statuses = {
     draft: 'Draft',
@@ -77,8 +78,8 @@ function readerSpec(store, legacy, p, latest) {
     officialTitle: title,
     body: r.authority,
     docType: types[r.documentType] ?? 'Custom',
-    category: editorial.category ?? (itu ? r.authority.toLowerCase() : 'six-g'),
-    stratum: editorial.stratum ?? (itu ? (r.authority === 'ITU-R' ? 'itu-r-vision' : 'itu-t-ml') : '3gpp-6g'),
+    category: editorial.category ?? (itu ? r.authority.toLowerCase() : ran ? 'ran' : 'six-g'),
+    stratum: editorial.stratum ?? (itu ? (r.authority === 'ITU-R' ? 'itu-r-vision' : 'itu-t-ml') : ran ? '3gpp-ran' : '3gpp-6g'),
     subCategory: r.track,
     release: r.releaseKey,
     workingGroup: r.workingGroup ?? '',
@@ -120,7 +121,7 @@ function jobsView(store) {
   return { jobs, latest };
 }
 
-export function buildWikiView(store) {
+export function buildWikiView(store, { phase2Enabled = false } = {}) {
   return store.snapshot(() => {
     const legacy = store.getLegacyState();
     const current = store.listPublications(undefined, { summaryOnly: true });
@@ -171,7 +172,7 @@ export function buildWikiView(store) {
           reason,
           sourceUrl,
         })),
-      operations: { lastRun, jobs, projection: store.getProjectionState(), phase2Enabled: false },
+      operations: { lastRun, jobs, projection: store.getProjectionState(), phase2Enabled },
     };
   });
 }

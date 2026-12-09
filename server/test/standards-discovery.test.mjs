@@ -6,6 +6,7 @@ import test from 'node:test';
 import { ALL_SPECS } from '../../shared/specs-catalog.mjs';
 import { compareDefaultEditions } from '../standards/identity.mjs';
 import { openStandardsStore } from '../standards/store.mjs';
+import { collectionConfig } from '../standards/run.mjs';
 import {
   classifyCandidate, collectEditions, downloadEdition, resolveCitation,
 } from '../standards/discovery.mjs';
@@ -18,6 +19,8 @@ const overviewDetails = 'https://portal.3gpp.org/desktopmodules/Specifications/S
 const requirementsLookup = 'https://www.3gpp.org/dynareport/22870.htm';
 const requirementsDetails = 'https://portal.3gpp.org/desktopmodules/Specifications/SpecificationDetails.aspx?specificationId=4374';
 const requirementsWorkItem = 'https://portal.3gpp.org/Specifications.aspx?WiUid=1050110&q=1';
+const nrWorkItem = 'https://portal.3gpp.org/Specifications.aspx?WiUid=750167&q=1';
+const ngWorkItem = 'https://portal.3gpp.org/Specifications.aspx?WiUid=750067&q=1';
 const report = 'https://www.itu.int/pub/R-REP-M.2576';
 const reportEdition = 'https://www.itu.int/pub/publications.aspx?lang=en&parent=R-REP-M.2576-2026';
 const pdfUrl = 'https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-M.2576-2026-PDF-E.pdf';
@@ -26,6 +29,8 @@ const phaseOne = ['6g'];
 const fixturePaths = new Map([
   [SIX_G_WORK_ITEM, '3gpp-6g-work-item.html'],
   [requirementsWorkItem, '3gpp-6g-requirements-work-item.html'],
+  [nrWorkItem, '3gpp-nr-work-item.html'],
+  [ngWorkItem, '3gpp-ng-work-item.html'],
   [overviewDetails, '3gpp-38300-details.html'],
   [requirementsDetails, '3gpp-22870-details.html'],
   [archive, '3gpp-38300-archive.html'],
@@ -66,6 +71,63 @@ test('3GPP archive versions sort numerically within every release and keep the o
   ]);
   assert.equal(editions[2].downloadUrl, archive + '38300-ib0.zip');
   assert.equal(editions[2].officialStatus, 'active');
+});
+
+test('explicit RAN configuration admits official protocol titles from NR and NG work items', async (t) => {
+  const store = await openTestStore(t);
+  const expected = {
+    'ts-38-201': ['PHY'], 'ts-38-321': ['MAC'], 'ts-38-322': ['RLC'],
+    'ts-38-323': ['PDCP'], 'ts-37-324': ['SDAP'], 'ts-38-331': ['RRC'],
+    'ts-38-413': ['NG-C'], 'ts-38-414': ['NG-U'], 'ts-38-415': ['NG-U'],
+  };
+  const options = { store, fetchPage: fixtureFetch, budget: { ...instantBudget, maxCandidates: 0 } };
+  assert.deepEqual(collectionConfig({}).enabledTracks, ['6g']);
+  await collectEditions({ ...options, enabledTracks: collectionConfig({}).enabledTracks });
+  assert.equal(store.getCandidate('ts-38-321'), null);
+  const { enabledTracks } = collectionConfig({ WIKI_ENABLE_RAN: '1' });
+  await collectEditions({ ...options, enabledTracks });
+  for (const [documentId, layers] of Object.entries(expected)) {
+    const candidate = store.getCandidate(documentId);
+    assert.equal(candidate?.status, 'admitted', documentId);
+    assert.equal(candidate.track, 'ran', documentId);
+    assert.deepEqual(candidate.ranLayers, layers, documentId);
+    assert.equal(classifyCandidate(candidate, phaseOne), null, documentId);
+  }
+  assert.equal(store.getCandidate('ts-38-300').ranSectionOnly, true);
+  for (const documentId of ['ts-24-501', 'ts-29-502', 'ts-36-321']) {
+    assert.equal(store.getCandidate(documentId)?.status, 'candidate', documentId);
+  }
+});
+
+test('RAN scope can verify a cited protocol but does not promote incidental protocol mentions', () => {
+  const metadata = {
+    authority: '3GPP', code: 'TS 38.999', documentType: 'ts',
+    sourceUrl: 'https://www.3gpp.org/dynareport/38999.htm',
+  };
+  const tracks = ['6g', 'ran'];
+  assert.deepEqual(classifyCandidate({
+    ...metadata, title: 'NR; Transport protocol', scope: 'This document specifies the NG-U transport protocol.',
+  }, tracks)?.ranLayers, ['NG-U']);
+  assert.equal(classifyCandidate({
+    ...metadata, title: 'NR; Terminal capabilities', scope: 'This document refers to the RRC protocol.',
+  }, tracks), null);
+  assert.equal(classifyCandidate({
+    ...metadata, title: '5GC; Core network internal interfaces', scope: 'This document specifies NG-U usage.',
+  }, tracks), null);
+});
+
+test('RAN and 6G discovery of the same official document retain one phase-one identity', async (t) => {
+  const store = await openTestStore(t);
+  const fetchPage = (url) => url === SIX_G_WORK_ITEM
+    ? new Response('<table><tr><td>38.321</td><td>TS</td><td>NR; Medium Access Control (MAC) protocol specification</td></tr></table>')
+    : fixtureFetch(url);
+  await collectEditions({
+    store, fetchPage, enabledTracks: ['6g', 'ran'], budget: { ...instantBudget, maxCandidates: 0 },
+  });
+  const overlap = store.listCandidates().filter(({ documentId }) => documentId === 'ts-38-321');
+  assert.equal(overlap.length, 1);
+  assert.equal(overlap[0].track, '6g');
+  assert.deepEqual(overlap[0].ranLayers, ['MAC']);
 });
 
 test('3GPP discovers linked 6G reports outside the seed even when the archive has no posted edition', async () => {

@@ -10,6 +10,8 @@ const defaultWorkItems = [
   { id: '1080072', plannedRelease: '20' },
   { id: '1050110', plannedRelease: '20' },
 ];
+// Release 15 study and core work items for New Radio Access Technology.
+const ranWorkItems = [{ id: '750167', plannedRelease: '15' }, { id: '750067', plannedRelease: '15' }];
 const metadataByRequester = new WeakMap();
 const metadataCacheLimit = 100;
 
@@ -69,7 +71,7 @@ function detailUrl(row, listingUrl) {
   return path ? new URL(path, listingUrl).href : listingUrl;
 }
 
-async function readWorkItem({ id, plannedRelease }, options) {
+async function readWorkItem({ id, plannedRelease }, track, options) {
   if (!/^\d+$/.test(id)) throw new TypeError('3GPP work-item ID must be numeric');
   const listingUrl = resultsPage(id);
   const page = await readMarkup(listingUrl, '3GPP', options);
@@ -80,8 +82,8 @@ async function readWorkItem({ id, plannedRelease }, options) {
     const candidate = candidateFor(`${kind} ${number}`, {
       title, officialStatus: statusFor(status), plannedRelease,
       sourceUrl: detailUrl(row, listingUrl),
-      reason: `Linked from official 3GPP 6G work item ${id}`,
-      scopeEvidence: { kind: 'work-item', url: listingUrl, detailsUrl: workItemPage(id), track: '6g' },
+      reason: `Linked from official 3GPP work item ${id}`,
+      scopeEvidence: { kind: 'work-item', url: listingUrl, detailsUrl: workItemPage(id), track },
     });
     if (candidate) candidates.push(candidate);
   }
@@ -91,8 +93,8 @@ async function readWorkItem({ id, plannedRelease }, options) {
   return candidates;
 }
 
-export async function discover({ track, workItems = defaultWorkItems, ...options }) {
-  if (track !== '6g') return [];
+export async function discover({ track, workItems = track === 'ran' ? ranWorkItems : defaultWorkItems, ...options }) {
+  if (!['6g', 'ran'].includes(track)) return [];
   const transport = withRequester(options);
   const candidates = new Map();
   const start = Math.max(0, workItems.findIndex(({ id }) => id === transport.continuation));
@@ -102,7 +104,7 @@ export async function discover({ track, workItems = defaultWorkItems, ...options
     const item = workItems[index];
     const before = transport.requester.requests;
     try {
-      for (const candidate of await readWorkItem(item, transport)) {
+      for (const candidate of await readWorkItem(item, track, transport)) {
         candidates.set(candidate.documentId, candidate);
       }
     } catch (error) {
@@ -141,6 +143,7 @@ async function readMetadata(candidate, options) {
   const number = detailField(page.html, 'referenceVal');
   const type = detailField(page.html, 'typeVal').match(/\((TS|TR)\)/i)?.[1];
   const title = detailField(page.html, 'titleVal');
+  const scope = detailField(page.html, 'scopeVal');
   if (threeGppDocumentId(`${type} ${number}`) !== candidate.documentId || !title) return null;
   const status = statusFor(detailField(page.html, 'statusVal'));
   const release = detailField(page.html, 'initialPlannedReleaseVal').match(/\b(?:Release |Rel-)(\d+)\b/i)?.[1];
@@ -151,7 +154,7 @@ async function readMetadata(candidate, options) {
     if (branchStatus) releaseStatuses[branch] = branchStatus;
   }
   return {
-    title, sourceUrl: page.finalUrl, releaseStatuses,
+    title, sourceUrl: page.finalUrl, releaseStatuses, ...(scope && { scope }),
     ...(status && { officialStatus: status }),
     ...(release && { plannedRelease: release }),
   };
@@ -240,7 +243,7 @@ export async function resolveCitation({ code }, options = {}) {
 
 export function createThreeGppAdapter({ workItems = defaultWorkItems } = {}) {
   return {
-    discover: (options) => discover({ ...options, workItems }),
+    discover: (options) => discover(options.track === '6g' ? { ...options, workItems } : options),
     listEditions,
     resolveCitation,
     candidateFromLegacy,
