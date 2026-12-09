@@ -28,9 +28,8 @@ app.get('/api/wiki/docs/:id/versions', (req, res) => {
   res.json({ versions: listWikiVersions(store, req.params.id) });
 });
 app.get('/api/wiki/docs/:id/versions/:revisionId/original', (req, res) => {
-  const publication = store.getPublication(req.params.id, req.params.revisionId);
-  if (!publication) return res.sendStatus(404);
-  const { revision } = publication;
+  const revision = store.getPublishedRevision(req.params.id, req.params.revisionId);
+  if (!revision) return res.sendStatus(404);
   try {
     const bytes = store.readOriginal(revision);
     const name =

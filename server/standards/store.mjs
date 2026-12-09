@@ -679,6 +679,11 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       return db.prepare('SELECT * FROM jobs ORDER BY job_id').all().map(decodeJob);
     },
 
+    getPublishedRevision(documentId, revisionId) {
+      return decode(db.prepare('SELECT revision_json FROM publications WHERE document_id = ? AND revision_id = ?')
+        .get(documentId, revisionId)?.revision_json);
+    },
+
     readOriginal(revision) {
       if (!/^[a-f0-9]{64}$/.test(revision.sha256) || revision.blobPath !== join(blobDir, revision.sha256)
         || !lstatSync(blobDir).isDirectory()) {
