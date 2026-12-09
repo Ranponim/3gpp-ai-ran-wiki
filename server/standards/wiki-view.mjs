@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, writeFileSync, rmSync } from 'node:fs';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { renderSpecMarkdown, renderIndexMarkdown } from '../wiki-store.mjs';
+import { renderSpecMarkdown, renderIndexMarkdown, markdownDocumentName } from '../wiki-store.mjs';
 
 function publicRevision({ blobPath, ...revision }) {
   const originalUrl =
@@ -227,7 +227,7 @@ function markdown(spec, publication) {
   lines.push('', '## Relationships');
   for (const edge of a.relationships)
     lines.push(
-      '- ' + edge.type + ' [[' + edge.targetDocumentId + ']] (' + edge.sourceEvidence.sectionId + ')',
+      '- ' + edge.type + ' [[' + markdownDocumentName(edge.targetDocumentId) + ']] (' + edge.sourceEvidence.sectionId + ')',
     );
   lines.push('', '## Changes');
   for (const [kind, changes] of Object.entries(publication.diff ?? {}))
@@ -298,15 +298,10 @@ export function projectWiki(store, dataDir) {
     const legacy = new Map(store.getLegacyState().specs.map((s) => [s.id, s]));
     const publications = new Map(current.map((p) => [p.revision.documentId, p]));
     for (const spec of view.specs) {
-      // Preserve Unicode filenames. Encode unsafe or oversized legacy identifiers into a reserved namespace.
-      const safeId =
-        /^[\p{L}\p{M}\p{N}_.-]+$/u.test(spec.id) && Buffer.byteLength(spec.id) <= 190
-          ? spec.id
-          : '~' + createHash('sha256').update(spec.id).digest('hex');
       const p = publications.get(spec.id);
       const publication = p && { ...p, analysis: { ...p.analysis, relationships: links.edges(p).confirmed } };
       atomicWrite(
-        path.join(dir, safeId + '.md'),
+        path.join(dir, markdownDocumentName(spec.id) + '.md'),
         markdown({ ...spec, rawFileContent: legacy.get(spec.id)?.rawFileContent }, publication),
       );
     }

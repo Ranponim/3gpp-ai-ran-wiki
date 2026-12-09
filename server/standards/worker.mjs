@@ -7,6 +7,17 @@ import { parseEdition } from './parse.mjs';
 import { diffSections } from './diff.mjs';
 import { projectWiki } from './wiki-view.mjs';
 
+const acquisitionFields = [
+  'authority',
+  'documentId',
+  'editionKey',
+  'releaseKey',
+  'version',
+  'sourceUrl',
+  'downloadUrl',
+  'language',
+  'format',
+];
 const supported = /\.(zip|docx|pdf)$/i;
 async function scanInbox(store, config) {
   const dir = path.join(config.dataDir, 'drop');
@@ -65,13 +76,22 @@ async function acquireJob({ store, job, config, signal, files }) {
   const { jobId, leaseToken, edition } = job;
   const cached = job.result?.acquisitionId && store.getAcquisition(job.result.acquisitionId);
   if (cached) {
-    const sameEdition = Object.keys(edition).every(
-      (key) => JSON.stringify(edition[key]) === JSON.stringify(cached[key]),
+    const sameSource = acquisitionFields.every((key) => edition[key] === cached[key]);
+    const sameValidators = ['etag', 'lastModified'].every(
+      (key) => edition.validators?.[key] === cached.validators?.[key],
     );
-    if (sameEdition && job.failure?.code !== 'unreadable-source') {
+    if (sameSource && sameValidators && job.failure?.code !== 'unreadable-source') {
       try {
         return {
-          revision: cached,
+          revision: {
+            ...edition,
+            revisionId: cached.revisionId,
+            sha256: cached.sha256,
+            blobPath: cached.blobPath,
+            filename: cached.filename,
+            finalUrl: cached.finalUrl,
+            retrievedAt: cached.retrievedAt,
+          },
           bytes: store.readOriginal(cached),
           filename: cached.filename,
           result: { downloadUrl: edition.downloadUrl, validators: job.result.validators },
@@ -83,12 +103,29 @@ async function acquireJob({ store, job, config, signal, files }) {
     store.clearAcquisition(jobId, leaseToken);
   }
   const previous = store.getEdition(edition.documentId, edition.editionKey).lastResult;
+  let validators;
+  if (
+    !files &&
+    !cached &&
+    previous?.revisionId &&
+    previous.validators &&
+    previous.downloadUrl === edition.downloadUrl
+  ) {
+    const local = store.getPublishedRevision(edition.documentId, previous.revisionId);
+    if (local) {
+      try {
+        store.readOriginal(local);
+        validators = previous.validators;
+      } catch (error) {
+        if (error.code !== 'CORRUPT_ORIGINAL') throw error;
+      }
+    }
+  }
   const downloaded = await downloadEdition(edition, {
     ...config.download,
     fetchPage: config.fetchPage,
     signal,
-    force: Boolean(files) || Boolean(cached),
-    validators: previous?.downloadUrl === edition.downloadUrl ? previous.validators : undefined,
+    validators,
   });
   const result = { downloadUrl: edition.downloadUrl, validators: downloaded.validators };
   if (downloaded.notModified) {

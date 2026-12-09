@@ -290,3 +290,141 @@ test('exports Unicode legacy document IDs and preserves original user content', 
   assert.match(await readFile(path.join(dir, 'docs', id + '.md'), 'utf8'), /아카이브 원문/);
   assert.equal(getWikiDocument({ store, documentId: id }).rawFileContent, '아카이브 원문');
 });
+
+test('resumes offline when the downloaded filename differs from the edition metadata', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wiki-checkpoint-name-'));
+  const store = openStandardsStore({ dbPath: ':memory:', rawDir: path.join(dir, 'raw') });
+  t.after(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const bytes = await fixture('sample-clause.docx');
+  const edition = {
+    ...fresh,
+    editionKey: '1',
+    version: '1',
+    releaseKey: '20',
+    officialStatus: 'draft',
+    downloadUrl: 'https://www.3gpp.org/ftp/download',
+    format: 'docx',
+    language: 'en',
+    filename: 'metadata.docx',
+  };
+  const adapters = { '3GPP': { discover: async () => [fresh], listEditions: async () => [edition] } };
+  let downloads = 0;
+  const config = {
+    dataDir: dir,
+    retryMs: 1,
+    discovery: { includeLegacy: false },
+    fetchPage: async () => {
+      downloads++;
+      return downloads === 1
+        ? new Response(bytes, { headers: { 'Content-Disposition': 'attachment; filename="actual.docx"' } })
+        : new Response(null, { status: 503 });
+    },
+  };
+  const failed = await runCollection({
+    store,
+    adapters,
+    config,
+    model: {
+      extract() {
+        throw Error('provider offline');
+      },
+    },
+  });
+  assert.ok(failed.errors.some((e) => e.code === 'analysis-request'));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const resumed = await runCollection({ store, adapters, config, model });
+  assert.equal(resumed.published, 1, JSON.stringify(resumed.errors));
+  assert.equal(downloads, 1);
+  assert.equal(store.getPublication(fresh.documentId).revision.filename, 'actual.docx');
+});
+
+test('retries an unconditional download while the previous validator has no verified local original', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wiki-checkpoint-validator-'));
+  const store = openStandardsStore({ dbPath: ':memory:', rawDir: path.join(dir, 'raw') });
+  t.after(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const bytes = await fixture('sample-clause.docx');
+  const archive = new AdmZip(bytes);
+  archive.updateFile(
+    'word/document.xml',
+    Buffer.from(archive.readAsText('word/document.xml').replace('handover', 'mobility')),
+  );
+  const replacement = archive.toBuffer();
+  const edition = {
+    ...fresh,
+    editionKey: '1',
+    version: '1',
+    releaseKey: '20',
+    officialStatus: 'draft',
+    downloadUrl: 'https://www.3gpp.org/ftp/original.docx',
+    format: 'docx',
+    language: 'en',
+  };
+  const adapters = { '3GPP': { discover: async () => [fresh], listEditions: async () => [edition] } };
+  const conditions = [];
+  const config = {
+    dataDir: dir,
+    retryMs: 1,
+    discovery: { includeLegacy: false },
+    fetchPage: async (_url, init) => {
+      const condition = new Headers(init.headers).get('if-none-match');
+      conditions.push(condition);
+      switch (conditions.length) {
+        case 1:
+          return new Response(bytes, { headers: { etag: '"A"' } });
+        case 2:
+          return new Response(replacement, { headers: { etag: '"B"' } });
+        case 3:
+          return new Response(null, { status: 503 });
+        default:
+          return condition
+            ? new Response(null, { status: 304 })
+            : new Response(replacement, { headers: { etag: '"B"' } });
+      }
+    },
+  };
+  const run = async (provider) => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return runCollection({ store, adapters, config, model: provider });
+  };
+  assert.equal((await run(model)).published, 1);
+  const a = store.getPublication(fresh.documentId).revision;
+  store.enqueueEdition(edition, { recheck: true });
+  assert.ok((await run(null)).errors.some((e) => e.code === 'analysis-config'));
+  const b = store.getAcquisition(store.listJobs().at(-1).result.acquisitionId);
+  await rm(a.blobPath);
+  await rm(b.blobPath);
+  assert.ok((await run(model)).errors.some((e) => e.code === 'SOURCE_HTTP'));
+  const restored = await run(model);
+  assert.equal(restored.published, 1, JSON.stringify(restored));
+  assert.deepEqual(conditions, [null, '"A"', null, null]);
+  assert.deepEqual(store.readOriginal(store.getPublication(fresh.documentId).revision), replacement);
+});
+
+test('links the index and relationships to the exported long Unicode document filename', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wiki-long-unicode-'));
+  const store = openStandardsStore({ dbPath: ':memory:', rawDir: path.join(dir, 'raw') });
+  t.after(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const id = 'custom-' + '학습자료'.repeat(24);
+  store.importLegacy({
+    specs: [
+      { id, category: 'six-g', code: 'Long test', shortTitle: '긴 제목' },
+      { id: 'custom-reference', category: 'six-g', code: 'Reference', related: [id] },
+    ],
+  });
+  projectWiki(store, dir);
+  const index = await readFile(path.join(dir, 'index.md'), 'utf8');
+  const ref = await readFile(path.join(dir, 'docs', 'custom-reference.md'), 'utf8');
+  const indexTarget = index.match(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\] \*\*Long test/)[1];
+  const relatedTarget = ref.match(/Cross-WG Related: \[\[([^\]|]+)(?:\|[^\]]+)?\]\]/)[1];
+  assert.equal(relatedTarget, indexTarget);
+  assert.ok((await readdir(path.join(dir, 'docs'))).includes(indexTarget + '.md'));
+});

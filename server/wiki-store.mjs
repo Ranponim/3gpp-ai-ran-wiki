@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_SPECS, SNAPSHOT_DATE } from '../shared/specs-catalog.mjs';
@@ -22,15 +23,20 @@ export async function ensureWikiDirectories() {
   ]);
 }
 
+export function markdownDocumentName(id) {
+  return /^[\p{L}\p{M}\p{N}_.-]+$/u.test(id) && Buffer.byteLength(id) <= 190
+    ? id : '~' + createHash('sha256').update(id).digest('hex');
+}
+
 export function renderSpecMarkdown(spec) {
   const upstreamLinks = spec.upstream?.length
-    ? spec.upstream.map((id) => `- Upstream: [[${id}]]`).join('\n')
+    ? spec.upstream.map((id) => `- Upstream: [[${markdownDocumentName(id)}]]`).join('\n')
     : '- Upstream: (Root / Foundational Baseline)';
   const downstreamLinks = spec.downstream?.length
-    ? spec.downstream.map((id) => `- Downstream: [[${id}]]`).join('\n')
+    ? spec.downstream.map((id) => `- Downstream: [[${markdownDocumentName(id)}]]`).join('\n')
     : '- Downstream: (Terminal / Leaf Normative or Study Spec)';
   const relatedLinks = spec.related?.length
-    ? spec.related.map((id) => `- Cross-WG Related: [[${id}]]`).join('\n')
+    ? spec.related.map((id) => `- Cross-WG Related: [[${markdownDocumentName(id)}]]`).join('\n')
     : '- Cross-WG Related: None';
 
   const pillarsMd = (spec.keyPillars || [])
@@ -128,7 +134,7 @@ export function renderIndexMarkdown(specs, lastSync) {
         .filter((s) => s.category === g.id)
         .map(
           (s) =>
-            `- [[${s.id}]] **${s.code}** (${s.release}, ${s.status}) — ${s.shortTitle} · _${s.officialTitle}_`
+            `- [[${markdownDocumentName(s.id)}]] **${s.code}** (${s.release}, ${s.status}) — ${s.shortTitle} · _${s.officialTitle}_`
         )
         .join('\n');
       return `## ${g.heading}\n${items || '- (없음)'}`;
