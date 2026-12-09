@@ -1,6 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
+  constants,
+  fstatSync,
+  readFileSync,
+  renameSync,
   fsyncSync,
   linkSync,
   lstatSync,
@@ -176,11 +180,16 @@ function verifyStoredBlob(blobPath, sha256) {
   }
 }
 
-function storeBlob(rawDir, sha256, bytes) {
+function storeBlob(rawDir, sha256, bytes, repair) {
+  if (!lstatSync(rawDir).isDirectory()) throw fail('CORRUPT_ORIGINAL', 'Invalid original storage directory');
   const blobPath = join(rawDir, sha256);
   if (lstatSync(blobPath, { throwIfNoEntry: false })) {
-    verifyStoredBlob(blobPath, sha256);
-    return blobPath;
+    try {
+      verifyStoredBlob(blobPath, sha256);
+      return blobPath;
+    } catch (error) {
+      if (!repair || error.code !== 'CORRUPT_ORIGINAL') throw error;
+    }
   }
 
   const stagedPath = join(rawDir, `.${sha256}.${randomUUID()}.tmp`);
@@ -198,10 +207,15 @@ function storeBlob(rawDir, sha256, bytes) {
       linkSync(stagedPath, blobPath);
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
-      verifyStoredBlob(blobPath, sha256);
+      if (repair) {
+        // Fresh authoritative bytes have the exact destination hash. Rename replaces a bad link itself.
+        renameSync(stagedPath, blobPath);
+      } else {
+        verifyStoredBlob(blobPath, sha256);
+      }
     }
   } finally {
-    unlinkSync(stagedPath);
+    if (lstatSync(stagedPath, {throwIfNoEntry:false})) unlinkSync(stagedPath);
   }
   return blobPath;
 }
@@ -321,7 +335,8 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       VALUES (?, ?, ?, 'queued', ?) RETURNING *
     `),
     claimJob: db.prepare(`
-      UPDATE jobs SET status = 'running', lease_token = ?, lease_expires_at = ?, attempts = attempts + 1
+      UPDATE jobs SET status = 'running', lease_token = ?, lease_expires_at = ?, attempts = attempts + 1,
+        edition_json = (SELECT data FROM editions WHERE document_id = jobs.document_id AND edition_key = jobs.edition_key)
       WHERE job_id = (
         SELECT job_id FROM jobs
         WHERE (status IN ('queued', 'retry') AND available_at <= ?)
@@ -628,10 +643,18 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
         if (revision.documentId !== job.document_id || revision.editionKey !== job.edition_key) {
           throw new TypeError('Acquisition does not match the claimed edition');
         }
-        db.prepare("INSERT OR IGNORE INTO metadata (key,data) VALUES (?,?)")
-          .run('acquisition:' + revision.revisionId, encode(revision));
+        const acquisitionId = randomUUID();
+        db.prepare("INSERT INTO metadata (key,data) VALUES (?,?)")
+          .run('acquisition:' + acquisitionId, encode(revision));
         db.prepare('UPDATE jobs SET result = ? WHERE job_id = ?')
-          .run(encode({acquisitionId: revision.revisionId, validators}), jobId);
+          .run(encode({acquisitionId, validators}), jobId);
+      });
+    },
+
+    clearAcquisition(jobId, leaseToken) {
+      transaction(db, () => {
+        requireLease(jobId, leaseToken, milliseconds(clock()));
+        db.prepare('UPDATE jobs SET result = NULL WHERE job_id = ?').run(jobId);
       });
     },
 
@@ -656,7 +679,29 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       return db.prepare('SELECT * FROM jobs ORDER BY job_id').all().map(decodeJob);
     },
 
-    storeRevision(edition, { bytes, filename, finalUrl, retrievedAt = clock() }) {
+    readOriginal(revision) {
+      if (!/^[a-f0-9]{64}$/.test(revision.sha256) || revision.blobPath !== join(blobDir, revision.sha256)
+        || !lstatSync(blobDir).isDirectory()) {
+        throw fail('CORRUPT_ORIGINAL','Invalid stored original location');
+      }
+      let fd;
+      try {
+        fd = openSync(revision.blobPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        if (!fstatSync(fd).isFile()) throw fail('CORRUPT_ORIGINAL', 'Invalid original file');
+        const bytes = readFileSync(fd);
+        if (createHash('sha256').update(bytes).digest('hex') !== revision.sha256) {
+          throw fail('CORRUPT_ORIGINAL','Stored original failed verification');
+        }
+        return bytes;
+      } catch (error) {
+        if (['ENOENT','ELOOP'].includes(error.code)) throw fail('CORRUPT_ORIGINAL','Original unavailable');
+        throw error;
+      } finally {
+        if (fd !== undefined) closeSync(fd);
+      }
+    },
+
+    storeRevision(edition, { bytes, filename, finalUrl, retrievedAt = clock() }, { repair = false } = {}) {
       validateFields(edition, requiredEditionFields);
       if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
         throw new TypeError('An original revision requires non-empty bytes');
@@ -667,7 +712,7 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
         ...edition,
         revisionId: revisionIdFor({ ...edition, sha256 }),
         sha256,
-        blobPath: storeBlob(blobDir, sha256, bytes),
+        blobPath: storeBlob(blobDir, sha256, bytes, repair),
         retrievedAt: retrieved,
         filename,
         finalUrl: finalUrl ?? edition.downloadUrl,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, mkdir, writeFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, mkdir, writeFile, readdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import AdmZip from 'adm-zip';
 import { openStandardsStore } from '../standards/store.mjs';
 import { runCollection } from '../standards/worker.mjs';
-import { buildWikiView, getWikiDocument } from '../standards/wiki-view.mjs';
+import { buildWikiView, getWikiDocument, projectWiki } from '../standards/wiki-view.mjs';
 
 const sourceUrl = 'https://www.3gpp.org/dynareport/38960.htm';
 const fresh = {
@@ -139,6 +139,20 @@ test('collection publishes revisions, follows citations, preserves history and r
     const old = await (await fetch(base + '/versions/' + first.edition.revisionId)).json();
     assert.equal(old.edition.version, '1.0.0');
     assert.ok(old.publication.sections[0].text.includes('handover'));
+    const exact = base + '/versions/' + first.edition.revisionId + '/original';
+    const original = await fetch(exact);
+    assert.equal(original.status, 200);
+    assert.match(original.headers.get('content-disposition'), /^attachment;/);
+    assert.deepEqual(Buffer.from(await original.arrayBuffer()), await fixture('sample-clause.docx'));
+    assert.ok(exact.endsWith(old.edition.originalUrl));
+    const blob = store.getPublication(fresh.documentId, first.edition.revisionId).revision.blobPath;
+    await writeFile(blob, 'damaged');
+    assert.equal((await fetch(exact)).status, 409);
+    await rm(blob);
+    const outside = path.join(dir, 'outside');
+    await writeFile(outside, await fixture('sample-clause.docx'));
+    await symlink(outside, blob);
+    assert.equal((await fetch(exact)).status, 409);
     const summary = await (await fetch(api.url + '/summary')).json();
     assert.ok(summary.relationships.some((edge) => edge.sourceDocumentId === fresh.documentId));
     assert.ok(!JSON.stringify(summary).includes(dir));
@@ -207,4 +221,72 @@ test('normal Express entry point persists notes and reading state in an isolated
     if (api) await api.stop();
     await rm(dataDir, { recursive: true, force: true });
   }
+});
+
+for (const problem of ['rotated URL', 'missing checkpoint bytes', 'corrupt checkpoint bytes']) {
+  test('recovers from ' + problem, async (t) => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'wiki-repair-'));
+    const store = openStandardsStore({
+      dbPath: path.join(dir, 'standards.sqlite'),
+      rawDir: path.join(dir, 'raw'),
+    });
+    t.after(async () => {
+      store.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    const bytes = await fixture('sample-clause.docx');
+    let url = 'https://www.3gpp.org/ftp/old.docx';
+    const edition = {
+      ...fresh,
+      editionKey: '1',
+      version: '1',
+      releaseKey: '20',
+      format: 'docx',
+      language: 'en',
+      officialStatus: 'draft',
+    };
+    const adapters = {
+      '3GPP': { discover: async () => [fresh], listEditions: async () => [{ ...edition, downloadUrl: url }] },
+    };
+    const requested = [];
+    const config = {
+      dataDir: dir,
+      retryMs: 1,
+      discovery: { includeLegacy: false },
+      fetchPage: async (href) => {
+        requested.push(String(href));
+        return new Response(bytes);
+      },
+    };
+    const run = (model) => runCollection({ store, adapters, model, config });
+    assert.equal((await run(null)).published, 0);
+    const previous = store.getAcquisition(store.listJobs()[0].result.acquisitionId);
+    if (problem === 'rotated URL') url = 'https://www.3gpp.org/ftp/new.docx';
+    else if (problem === 'missing checkpoint bytes') await rm(previous.blobPath);
+    else await writeFile(previous.blobPath, 'untrusted bytes');
+    await new Promise((r) => setTimeout(r, 10));
+    const summary = await run(model);
+    assert.equal(summary.published, 1, JSON.stringify(summary.errors));
+    assert.deepEqual(requested, ['https://www.3gpp.org/ftp/old.docx', url]);
+    const publication = store.getPublication(fresh.documentId);
+    assert.equal(publication.revision.downloadUrl, url);
+    assert.deepEqual(await readFile(publication.revision.blobPath), bytes);
+  });
+}
+
+test('exports Unicode legacy document IDs and preserves original user content', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wiki-unicode-'));
+  const store = openStandardsStore({ dbPath: ':memory:', rawDir: path.join(dir, 'raw') });
+  t.after(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const id = 'custom-학습자료';
+  const base = { rawOutline: [] };
+  store.importLegacy({ specs: [{ ...base, id, rawFileContent: '아카이브 원문' }] });
+  projectWiki(store, dir);
+  assert.equal(store.getProjectionState().dirty, false);
+  assert.match(await readFile(path.join(dir, 'docs', id + '.md'), 'utf8'), /custom-학습자료/);
+  assert.match(await readFile(path.join(dir, 'docs', id + '.md'), 'utf8'), /아카이브 원문/);
+  assert.equal(getWikiDocument({ store, documentId: id }).rawFileContent, '아카이브 원문');
 });

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { collectEditions, downloadEdition, officialAdapters } from './discovery.mjs';
@@ -64,17 +64,23 @@ function history(store) {
 async function acquireJob({ store, job, config, signal, files }) {
   const { jobId, leaseToken, edition } = job;
   const cached = job.result?.acquisitionId && store.getAcquisition(job.result.acquisitionId);
-  if (cached && job.failure?.code !== 'unreadable-source') {
-    const bytes = await readFile(cached.blobPath);
-    if (createHash('sha256').update(bytes).digest('hex') !== cached.sha256) {
-      throw Object.assign(Error('Stored original failed verification'), { code: 'CORRUPT_ORIGINAL' });
+  if (cached) {
+    const sameEdition = Object.keys(edition).every(
+      (key) => JSON.stringify(edition[key]) === JSON.stringify(cached[key]),
+    );
+    if (sameEdition && job.failure?.code !== 'unreadable-source') {
+      try {
+        return {
+          revision: cached,
+          bytes: store.readOriginal(cached),
+          filename: cached.filename,
+          result: { downloadUrl: edition.downloadUrl, validators: job.result.validators },
+        };
+      } catch (error) {
+        if (error.code !== 'CORRUPT_ORIGINAL') throw error;
+      }
     }
-    return {
-      revision: cached,
-      bytes,
-      filename: cached.filename,
-      result: { downloadUrl: edition.downloadUrl, validators: job.result.validators },
-    };
+    store.clearAcquisition(jobId, leaseToken);
   }
   const previous = store.getEdition(edition.documentId, edition.editionKey).lastResult;
   const downloaded = await downloadEdition(edition, {
@@ -93,7 +99,7 @@ async function acquireJob({ store, job, config, signal, files }) {
     });
     return null;
   }
-  const revision = store.storeRevision(edition, downloaded);
+  const revision = store.storeRevision(edition, downloaded, { repair: true });
   store.checkpointAcquisition(jobId, leaseToken, revision, downloaded.validators);
   return { ...downloaded, revision, result };
 }

@@ -1,10 +1,16 @@
 import { mkdirSync, renameSync, writeFileSync, rmSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { renderSpecMarkdown, renderIndexMarkdown } from '../wiki-store.mjs';
 
 function publicRevision({ blobPath, ...revision }) {
-  return revision;
+  const originalUrl =
+    '/api/wiki/docs/' +
+    encodeURIComponent(revision.documentId) +
+    '/versions/' +
+    encodeURIComponent(revision.revisionId) +
+    '/original';
+  return { ...revision, originalUrl };
 }
 
 function graph(store) {
@@ -197,7 +203,10 @@ export function getWikiEdition({ store, documentId, revisionId }) {
 }
 
 function markdown(spec, publication) {
-  if (!publication) return renderSpecMarkdown(spec);
+  if (!publication) {
+    const original = spec.rawFileContent ? '\n## 보관한 원문\n\n' + spec.rawFileContent + '\n' : '';
+    return renderSpecMarkdown(spec) + original;
+  }
   const { revision: r, analysis: a } = publication;
   const lines = [
     '# ' + spec.code + ' — ' + spec.shortTitle,
@@ -253,10 +262,15 @@ export function getWikiDocument({ store, documentId, revisionId }) {
       related: legacy.related ?? [],
       note: legacy.correlationNote ?? '',
     };
+    const { rawFilePath, ...editorialDocument } = legacy ?? {};
+    const detail = !p && legacy?.rawFileContent ? { ...spec, rawFileContent: legacy.rawFileContent } : spec;
     return {
-      ...spec, publication: p, incomingRelationships, editorialRelationships,
-      ...(!p && legacy?.rawFileContent && { rawFileContent: legacy.rawFileContent }),
-      wikiMarkdown: markdown(spec, p),
+      ...detail,
+      publication: p,
+      incomingRelationships,
+      editorialRelationships,
+      ...(p && legacy && { editorialDocument }),
+      wikiMarkdown: markdown(detail, p),
     };
   });
 }
@@ -281,12 +295,20 @@ export function projectWiki(store, dataDir) {
     mkdirSync(dir, { recursive: true });
     const current = store.listPublications();
     const links = graph(store);
+    const legacy = new Map(store.getLegacyState().specs.map((s) => [s.id, s]));
     const publications = new Map(current.map((p) => [p.revision.documentId, p]));
     for (const spec of view.specs) {
-      if (!/^[\w.-]+$/.test(spec.id)) throw Error('Invalid document ID for Markdown export');
+      // Preserve Unicode filenames. Encode unsafe or oversized legacy identifiers into a reserved namespace.
+      const safeId =
+        /^[\p{L}\p{M}\p{N}_.-]+$/u.test(spec.id) && Buffer.byteLength(spec.id) <= 190
+          ? spec.id
+          : '~' + createHash('sha256').update(spec.id).digest('hex');
       const p = publications.get(spec.id);
       const publication = p && { ...p, analysis: { ...p.analysis, relationships: links.edges(p).confirmed } };
-      atomicWrite(path.join(dir, spec.id + '.md'), markdown(spec, publication));
+      atomicWrite(
+        path.join(dir, safeId + '.md'),
+        markdown({ ...spec, rawFileContent: legacy.get(spec.id)?.rawFileContent }, publication),
+      );
     }
     atomicWrite(path.join(dataDir, 'index.md'), view.indexMarkdown);
     atomicWrite(

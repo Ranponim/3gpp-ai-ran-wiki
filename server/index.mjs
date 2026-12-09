@@ -27,6 +27,23 @@ app.get('/api/wiki/docs/:id/versions', (req, res) => {
   if (!store.getReadingState(req.params.id)) return res.sendStatus(404);
   res.json({ versions: listWikiVersions(store, req.params.id) });
 });
+app.get('/api/wiki/docs/:id/versions/:revisionId/original', (req, res) => {
+  const publication = store.getPublication(req.params.id, req.params.revisionId);
+  if (!publication) return res.sendStatus(404);
+  const { revision } = publication;
+  try {
+    const bytes = store.readOriginal(revision);
+    const name =
+      path
+        .basename(revision.filename ?? '', path.extname(revision.filename ?? ''))
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 120) || 'original';
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.attachment(name + '.' + revision.format).send(bytes);
+  } catch {
+    res.status(409).json({ error: 'Archived original unavailable or damaged' });
+  }
+});
 app.get(['/api/wiki/docs/:id', '/api/wiki/docs/:id/versions/:revisionId'], (req, res) => {
   const spec = getWikiDocument({ store, documentId: req.params.id, revisionId: req.params.revisionId });
   if (!spec) return res.sendStatus(404);
