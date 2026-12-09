@@ -9,6 +9,7 @@ const app = express();
 const config = collectionConfig();
 const store = await openWiki(config);
 const port = Number(process.env.PORT ?? 3001);
+const host = process.env.HOST?.trim() || '127.0.0.1';
 
 function project() {
   try {
@@ -76,8 +77,8 @@ if (existsSync(dist)) {
   app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 const stopScheduler = startScheduler(store, config);
-const server = app.listen(port, '127.0.0.1', () =>
-  console.log('[Wiki API] http://127.0.0.1:' + server.address().port),
+const server = app.listen(port, host, () =>
+  console.log(`[Wiki API] http://${host}:${server.address().port}`),
 );
 async function shutdown() {
   await stopScheduler();

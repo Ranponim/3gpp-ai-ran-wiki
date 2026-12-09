@@ -29,6 +29,8 @@ npm run wiki:collect
 | 환경 변수 | 기본값 | 용도 |
 | --- | --- | --- |
 | `WIKI_DATA_DIR` | 저장소의 `wiki/` | DB, 원본, 인박스와 Markdown 출력 폴더 |
+| `HOST` | `127.0.0.1` | Express 서버 바인딩 주소 (`100.68.160.12`, `0.0.0.0` 등) |
+| `PORT` | `3001` | Express 서버 포트 |
 | `WIKI_COLLECTION_INTERVAL_MS` | 21600000 | 서버 시작 시 수집한 뒤 완료 시점부터 다음 실행까지의 간격. 0은 예약 실행 중지 |
 | `WIKI_ENABLE_RAN` | 0 | 1로 설정하면 예약 수집과 CLI에서 2차 RAN 프로토콜 후보를 편입 |
 | `WIKI_SOURCE_REQUESTS` | 120 | 회차별 공식 메타데이터 요청 한도 |

@@ -161,13 +161,14 @@ test('collection publishes revisions, follows citations, preserves history and r
   }
 });
 
-async function startApi(dataDir, enableRan = '0') {
+async function startApi(dataDir, enableRan = '0', host = '127.0.0.1') {
   const child = spawn(process.execPath, ['server/index.mjs'], {
     env: {
       ...process.env,
       WIKI_DATA_DIR: dataDir,
       WIKI_COLLECTION_INTERVAL_MS: '0',
       WIKI_ENABLE_RAN: enableRan,
+      HOST: host,
       PORT: '0',
     },
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -176,7 +177,7 @@ async function startApi(dataDir, enableRan = '0') {
     child.once('error', reject);
     child.once('exit', (code) => reject(Error('API exited ' + code)));
     child.stdout.on('data', (chunk) => {
-      const match = chunk.toString().match(/http:\/\/127\.0\.0\.1:\d+/);
+      const match = chunk.toString().match(/http:\/\/[^\s:]+:\d+/);
       if (match) resolve(match[0]);
     });
   });
@@ -204,6 +205,19 @@ test('reader API reports opted-in RAN scope and has no browser collection routes
   assert.deepEqual({ phase2Enabled: summary.operations.phase2Enabled, retiredPaths }, {
     phase2Enabled: true, retiredPaths: [404, 404, 404],
   });
+});
+
+test('reader API respects configured HOST binding', async (t) => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'wiki-host-'));
+  const api = await startApi(dataDir, '0', '0.0.0.0');
+  t.after(async () => {
+    await api.stop();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+  assert.match(api.url, /^http:\/\/0\.0\.0\.0:\d+\/api\/wiki$/);
+  const port = new URL(api.url).port;
+  const res = await fetch(`http://127.0.0.1:${port}/api/wiki/summary`);
+  assert.equal(res.status, 200);
 });
 
 test('RAN overview extraction processes only protocol clauses while retaining the whole parsed edition', async (t) => {
