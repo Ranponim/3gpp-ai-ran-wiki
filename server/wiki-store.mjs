@@ -5,7 +5,7 @@ import { ALL_SPECS, SNAPSHOT_DATE } from '../shared/specs-catalog.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
-export const WIKI_DIR = path.join(ROOT_DIR, 'wiki');
+export const WIKI_DIR = path.resolve(process.env.WIKI_DATA_DIR || path.join(ROOT_DIR, 'wiki'));
 export const WIKI_DOCS_DIR = path.join(WIKI_DIR, 'docs');
 export const WIKI_RAW_DIR = path.join(WIKI_DIR, 'raw');
 export const WIKI_DROP_DIR = path.join(WIKI_DIR, 'drop');
@@ -52,8 +52,8 @@ export function renderSpecMarkdown(spec) {
 
   const notesMd =
     spec.userNotes && spec.userNotes.length
-      ? spec.userNotes.map((n) => `- [${n.timestamp}] ${n.content}`).join('\n')
-      : '- (아직 추가된 점진적 메모 없음 — 문서를 드랍하거나 노트를 추가하면 자동 기록됩니다.)';
+      ? spec.userNotes.map((n) => `- [${n.timestamp} · ${n.origin ?? 'legacy'}] ${n.content}`).join('\n')
+      : '- (저장된 학습 메모 없음)';
 
   return `---
 id: ${spec.id}
@@ -113,6 +113,7 @@ ${notesMd}
 
 export function renderIndexMarkdown(specs, lastSync) {
   const groups = [
+    { id: 'six-g', heading: '3GPP 6G 공식 규격' },
     { id: 'ai-ran-tr', heading: '1. 3GPP AI-RAN 직접 관련 TR' },
     { id: 'service-5gc-tr', heading: '2. 3GPP AI/ML 일반·서비스·5GC·관리·보안 TR' },
     { id: 'normative-ts', heading: '3. 3GPP AI/ML 규범 TS' },

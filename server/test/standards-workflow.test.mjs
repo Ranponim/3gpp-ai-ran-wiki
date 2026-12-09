@@ -1,0 +1,210 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, mkdir, writeFile, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import AdmZip from 'adm-zip';
+import { openStandardsStore } from '../standards/store.mjs';
+import { runCollection } from '../standards/worker.mjs';
+import { buildWikiView, getWikiDocument } from '../standards/wiki-view.mjs';
+
+const sourceUrl = 'https://www.3gpp.org/dynareport/38960.htm';
+const fresh = {
+  documentId: 'tr-38-960',
+  authority: '3GPP',
+  code: 'TR 38.960',
+  sourceUrl,
+  documentType: 'tr',
+  title: '6G radio study',
+  reason: 'Official study',
+  status: 'admitted',
+  track: '6g',
+};
+const cited = { ...fresh, documentId: 'ts-38-331', code: 'TS 38.331', documentType: 'ts' };
+const model = {
+  extract: async ({ task }) =>
+    task === 'knowledge' ? { concepts: [], requirements: [] } : { relationships: [] },
+};
+const fixture = (name) => readFile(new URL('fixtures/standards/' + name, import.meta.url));
+
+test('collection publishes revisions, follows citations, preserves history and repairs projections', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wiki-flow-'));
+  const store = openStandardsStore({
+    dbPath: path.join(dir, 'standards.sqlite'),
+    rawDir: path.join(dir, 'raw'),
+  });
+  t.after(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  let version = '1.0.0';
+  let bytes = await fixture('sample-clause.docx');
+  const edition = (c) => ({
+    ...c,
+    editionKey: version,
+    version,
+    releaseKey: '20',
+    officialStatus: 'draft',
+    format: 'docx',
+    language: 'en',
+    downloadUrl: 'https://www.3gpp.org/ftp/' + c.documentId + '.docx',
+  });
+  const adapters = {
+    '3GPP': {
+      discover: async () => [fresh],
+      listEditions: async (c) => [edition(c)],
+      resolveCitation: async () => cited,
+    },
+    'ITU-R': { resolveCitation: async () => null },
+  };
+  const config = {
+    dataDir: dir,
+    discovery: { includeLegacy: false },
+    retryMs: 1,
+    fetchPage: async () => new Response(bytes),
+  };
+  const run = (overrides = {}) => runCollection({ store, adapters, config, model, ...overrides });
+  await mkdir(path.join(dir, 'docs'));
+  await mkdir(path.join(dir, 'index.md')); // Simulate a failed atomic projection rename.
+  assert.equal(store.leaseCollection('another-process', 60_000), true);
+  assert.equal((await run()).skipped, 'collection-running');
+  store.releaseCollection('another-process');
+  assert.equal((await run()).published, 1);
+  assert.equal(store.getProjectionState().dirty, true);
+  const first = getWikiDocument({ store, documentId: fresh.documentId });
+  assert.equal(first.publication.analysis.coverage.processedSections, 2);
+  assert.equal(first.edition.blobPath, undefined);
+  await rm(path.join(dir, 'index.md'), { recursive: true });
+  assert.equal((await run()).published, 1);
+  assert.equal(store.getProjectionState().dirty, false);
+  assert.equal(store.getCandidate('itu-r-m2160').status, 'candidate');
+  assert.equal(store.getCandidate(cited.documentId).status, 'admitted');
+  assert.equal((await run()).published, 0);
+  assert.equal(store.listPublications(fresh.documentId).length, 1);
+  const incoming = getWikiDocument({ store, documentId: cited.documentId }).incomingRelationships;
+  assert.ok(incoming.some((e) => e.sourceDocumentId === fresh.documentId));
+  version = '1.1.0';
+  bytes = Buffer.from('PK\x03\x04malformed');
+  assert.ok((await run()).errors.some((e) => e.code === 'unreadable-source'));
+  assert.equal(getWikiDocument({ store, documentId: fresh.documentId }).stale, true);
+  assert.equal(store.getPublication(fresh.documentId).revision.revisionId, first.edition.revisionId);
+  const changed = new AdmZip(await fixture('sample-clause.docx'));
+  changed.updateFile(
+    'word/document.xml',
+    Buffer.from(changed.readAsText('word/document.xml').replace('handover', 'mobility')),
+  );
+  bytes = changed.toBuffer();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.ok(
+    (
+      await run({
+        model: {
+          extract() {
+            throw Error('offline');
+          },
+        },
+      })
+    ).errors.some((e) => e.code === 'analysis-request'),
+  );
+  await new Promise((r) => setTimeout(r, 10));
+  // The official original already acquired before the provider error is enough to resume.
+  assert.equal(
+    (await run({ config: { ...config, fetchPage: async () => new Response(null, { status: 503 }) } }))
+      .published,
+    2,
+  );
+  const detail = getWikiDocument({ store, documentId: fresh.documentId });
+  assert.equal(detail.publication.baselineRevisionId, first.edition.revisionId);
+  assert.ok(detail.publication.diff.modified.some((change) => change.sectionId === 'clause-1'));
+  assert.equal(buildWikiView(store).operations.phase2Enabled, false);
+  assert.equal(JSON.stringify(detail).includes(path.join(dir, 'raw')), false);
+  await writeFile(path.join(dir, 'drop', 'unknown.docx'), bytes);
+  await writeFile(path.join(dir, 'drop', 'verified.docx'), bytes);
+  await writeFile(
+    path.join(dir, 'drop', 'verified.docx.json'),
+    JSON.stringify({ documentId: fresh.documentId, editionKey: version }),
+  );
+  await run();
+  assert.ok((await readdir(path.join(dir, 'drop'))).includes('unknown.docx'));
+  assert.ok(!(await readdir(path.join(dir, 'drop'))).includes('verified.docx'));
+  assert.equal(store.listPublications(fresh.documentId).length, 2);
+  const api = await startApi(dir);
+  try {
+    const base = api.url + '/docs/' + fresh.documentId;
+    const versions = (await (await fetch(base + '/versions')).json()).versions;
+    assert.equal(versions.length, 2);
+    assert.equal(versions[0].revision.revisionId, detail.edition.revisionId);
+    const old = await (await fetch(base + '/versions/' + first.edition.revisionId)).json();
+    assert.equal(old.edition.version, '1.0.0');
+    assert.ok(old.publication.sections[0].text.includes('handover'));
+    const summary = await (await fetch(api.url + '/summary')).json();
+    assert.ok(summary.relationships.some((edge) => edge.sourceDocumentId === fresh.documentId));
+    assert.ok(!JSON.stringify(summary).includes(dir));
+  } finally {
+    await api.stop();
+  }
+});
+
+async function startApi(dataDir) {
+  const child = spawn(process.execPath, ['server/index.mjs'], {
+    env: {
+      ...process.env,
+      WIKI_DATA_DIR: dataDir,
+      WIKI_COLLECTION_INTERVAL_MS: '0',
+      PORT: '0',
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const url = await new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('exit', (code) => reject(Error('API exited ' + code)));
+    child.stdout.on('data', (chunk) => {
+      const match = chunk.toString().match(/http:\/\/127\.0\.0\.1:\d+/);
+      if (match) resolve(match[0]);
+    });
+  });
+  return {
+    url: url + '/api/wiki',
+    stop: async () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      const closed = once(child, 'exit');
+      child.kill();
+      await closed;
+    },
+  };
+}
+
+test('normal Express entry point persists notes and reading state in an isolated directory', async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'wiki-api-'));
+  let api;
+  try {
+    api = await startApi(dataDir);
+    const summary = await (await fetch(api.url + '/summary')).json();
+    assert.equal(summary.totalSpecs, 45);
+    const id = summary.specs[0].id;
+    const endpoint = '/docs/' + id;
+    for (const [route, body] of [
+      ['/notes', { content: 'Check clause 1' }],
+      ['/reading-state', { completed: true }],
+    ]) {
+      const response = await fetch(api.url + endpoint + route, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 200);
+    }
+    await api.stop();
+    api = await startApi(dataDir);
+    const spec = await (await fetch(api.url + endpoint)).json();
+    assert.equal(spec.userNotes[0].origin, 'user');
+    assert.equal(spec.completed, true);
+    assert.deepEqual(await (await fetch(api.url + endpoint + '/versions')).json(), { versions: [] });
+    assert.equal((await fetch(api.url + endpoint + '/versions/missing')).status, 404);
+  } finally {
+    if (api) await api.stop();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});

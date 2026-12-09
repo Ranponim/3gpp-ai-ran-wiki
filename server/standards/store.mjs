@@ -110,6 +110,7 @@ const encode = JSON.stringify;
 const decode = (json) => json == null ? null : JSON.parse(json);
 
 function transaction(db, action, begin = 'BEGIN IMMEDIATE') {
+  if (db.isTransaction) return action();
   db.exec(begin);
   try {
     const result = action();
@@ -339,6 +340,15 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       FROM publications AS p JOIN editions AS e USING (document_id, edition_key)
       WHERE p.document_id = ? AND p.revision_id = ?
     `),
+    publicationSummary: db.prepare(`
+      SELECT p.revision_json, e.data AS edition_json,
+             json_extract(p.data,'$.publishedAt') AS published_at,
+             json_extract(p.data,'$.baselineRevisionId') AS baseline_revision_id,
+             json_extract(p.data,'$.analysis.concepts[0].summary') AS summary,
+             json_extract(p.data,'$.analysis.coverage') AS coverage
+      FROM publications p JOIN editions e USING (document_id, edition_key)
+      WHERE p.document_id = ? AND p.revision_id = ?
+    `),
     revisions: db.prepare(`
       SELECT p.sequence, p.revision_json, e.data AS edition_json, p.revision_id = e.head_revision_id AS is_head
       FROM publications AS p JOIN editions AS e USING (document_id, edition_key)
@@ -434,8 +444,16 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
     return row ? { ...decode(row.data), currentOfficialStatus: decode(row.edition_json).officialStatus } : null;
   }
 
-  function readPublication(record) {
-    return record ? getStoredPublication(record.revision.documentId, record.revision.revisionId) : null;
+  function readPublication(record, summaryOnly = false) {
+    if (!record) return null;
+    const { documentId, revisionId } = record.revision;
+    if (!summaryOnly) return getStoredPublication(documentId, revisionId);
+    const row = statements.publicationSummary.get(documentId, revisionId);
+    return {
+      revision: decode(row.revision_json), currentOfficialStatus: decode(row.edition_json).officialStatus,
+      publishedAt: row.published_at, baselineRevisionId: row.baseline_revision_id,
+      analysis: { concepts: row.summary ? [{summary: row.summary}] : [], coverage: decode(row.coverage) },
+    };
   }
 
   function requireLease(jobId, leaseToken, now) {
@@ -468,6 +486,26 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
   }
 
   return {
+    snapshot(action) { return transaction(db, action, 'BEGIN'); },
+    project(action) { return transaction(db, action); },
+    leaseCollection(owner, ttlMs) {
+      return transaction(db, () => {
+        const previous = decode(db.prepare("SELECT data FROM metadata WHERE key = 'collection-lock'").get()?.data);
+        const now = milliseconds(clock());
+        if (previous && previous.owner !== owner && previous.until > now) return false;
+        db.prepare("INSERT OR REPLACE INTO metadata (key,data) VALUES ('collection-lock',?)")
+          .run(encode({owner,until:now+ttlMs}));
+        return true;
+      });
+    },
+    releaseCollection(owner) {
+      db.prepare("DELETE FROM metadata WHERE key = 'collection-lock' AND json_extract(data,'$.owner') = ?").run(owner);
+    },
+    getLastRun() { return decode(db.prepare("SELECT data FROM metadata WHERE key = 'last-run'").get()?.data); },
+    saveLastRun(run) {
+      db.prepare("INSERT OR REPLACE INTO metadata (key,data) VALUES ('last-run',?)").run(encode(run));
+    },
+
     importLegacy(state = {}) {
       return transaction(db, () => {
         if (statements.legacyMeta.get()) return false;
@@ -571,10 +609,10 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       } : null;
     },
 
-    claimJob({ now = clock(), leaseMs = 300_000 } = {}) {
+    claimJob({ now = clock(), availableBefore = now, leaseMs = 300_000 } = {}) {
       if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) throw new TypeError('leaseMs must be a positive integer');
       const time = milliseconds(now);
-      return decodeJob(statements.claimJob.get(randomUUID(), milliseconds(time + leaseMs), time, time));
+      return decodeJob(statements.claimJob.get(randomUUID(), milliseconds(time + leaseMs), milliseconds(availableBefore), time));
     },
 
     completeJob(jobId, leaseToken, result) {
@@ -584,12 +622,30 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       });
     },
 
+    checkpointAcquisition(jobId, leaseToken, revision, validators) {
+      transaction(db, () => {
+        const job = requireLease(jobId, leaseToken, milliseconds(clock()));
+        if (revision.documentId !== job.document_id || revision.editionKey !== job.edition_key) {
+          throw new TypeError('Acquisition does not match the claimed edition');
+        }
+        db.prepare("INSERT OR IGNORE INTO metadata (key,data) VALUES (?,?)")
+          .run('acquisition:' + revision.revisionId, encode(revision));
+        db.prepare('UPDATE jobs SET result = ? WHERE job_id = ?')
+          .run(encode({acquisitionId: revision.revisionId, validators}), jobId);
+      });
+    },
+
+    getAcquisition(revisionId) {
+      return decode(db.prepare('SELECT data FROM metadata WHERE key = ?').get('acquisition:' + revisionId)?.data);
+    },
+
     retryJob(jobId, leaseToken, failure) {
       return transaction(db, () => {
         const now = milliseconds(clock());
         const job = requireLease(jobId, leaseToken, now);
         return finishJob(job, {
           status: failure.terminal ? 'failed' : 'retry',
+          result: decode(job.result),
           availableAt: milliseconds(failure.retryAt ?? now),
           failure: failure instanceof Error ? { ...failure, message: failure.message } : failure,
         });
@@ -672,7 +728,17 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       });
     },
 
-    listPublications(documentId) {
+    publishedGraph() {
+      return db.prepare(`
+        SELECT revision_json, json_extract(data,'$.analysis.relationships') AS edges,
+               json_extract(data,'$.analysis.unresolvedReferences') AS pending
+        FROM publications ORDER BY sequence
+      `).all().map(row => ({revision:decode(row.revision_json), analysis:{
+        relationships:decode(row.edges) ?? [], unresolvedReferences:decode(row.pending) ?? [],
+      }}));
+    },
+
+    listPublications(documentId, { summaryOnly = false } = {}) {
       return transaction(db, () => {
         const revisions = getRevisionRows(documentId);
         if (documentId !== undefined) {
@@ -680,7 +746,7 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
             .sort((left, right) => compareDefaultEditions(right.edition, left.edition)
               || Number(right.isHead) - Number(left.isHead)
               || right.sequence - left.sequence)
-            .map(readPublication);
+            .map(record => readPublication(record, summaryOnly));
         }
 
         const current = new Map();
@@ -689,7 +755,7 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
           const prior = current.get(id);
           if (!prior || compareByDefault(record, prior) > 0) current.set(id, record);
         }
-        return [...current.keys()].sort().map((id) => readPublication(current.get(id)));
+        return [...current.keys()].sort().map((id) => readPublication(current.get(id), summaryOnly));
       }, 'BEGIN');
     },
 
