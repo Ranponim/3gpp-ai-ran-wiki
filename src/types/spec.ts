@@ -157,7 +157,9 @@ export interface Relationship extends RelationshipLink {
 
 export interface GraphRelationship extends RelationshipLink {
   sourceSectionId: string;
+  sourceRange: { start: number; end: number };
   targetSectionId: string | null;
+  targetRange: { start: number; end: number } | null;
 }
 
 export interface Coverage {
@@ -192,5 +194,9 @@ export interface WikiSummaryResponse {
   logs: AgentLogEntry[];
   indexMarkdown: string;
   relationships: GraphRelationship[];
-  operations: { phase2Enabled: boolean; lastRun: { startedAt: string } | null };
+  operations: {
+    phase2Enabled: boolean;
+    lastRun: { startedAt: string } | null;
+    projection: { generation: number };
+  };
 }

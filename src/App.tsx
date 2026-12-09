@@ -79,7 +79,7 @@ export function App({ initialSpecId = 'tr-38-843' }: AppProps) {
         )}
         {summary && activeSpec && activeView === 'reader' && (
           <DocumentReader key={activeSpec.id} specs={specs} logs={summary.logs} selected={activeSpec}
-            activeTab={readerTab} target={target} backendConnected={connected}
+            activeTab={readerTab} target={target} projectionGeneration={summary.operations.projection.generation} backendConnected={connected}
             onChangeTab={setReaderTab} onOpenReader={openReader} onToggleCompleted={wiki.toggleCompleted} onAddNote={wiki.addNote} />
         )}
         {summary && activeView === 'wiki' && <WikiWorkbench summary={summary} onOpenReader={openReader} />}

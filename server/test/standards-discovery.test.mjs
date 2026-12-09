@@ -7,6 +7,7 @@ import { ALL_SPECS } from '../../shared/specs-catalog.mjs';
 import { compareDefaultEditions } from '../standards/identity.mjs';
 import { openStandardsStore } from '../standards/store.mjs';
 import { collectionConfig } from '../standards/run.mjs';
+import { selectRanSections } from '../standards/ran-scope.mjs';
 import {
   classifyCandidate, collectEditions, downloadEdition, resolveCitation,
 } from '../standards/discovery.mjs';
@@ -114,6 +115,65 @@ test('RAN scope can verify a cited protocol but does not promote incidental prot
   assert.equal(classifyCandidate({
     ...metadata, title: '5GC; Core network internal interfaces', scope: 'This document specifies NG-U usage.',
   }, tracks), null);
+  for (const title of ['NR; RRC operations, administration and maintenance', '5GC; NGAP on internal core interfaces',
+    'E-UTRA; MAC protocol specification']) {
+    assert.equal(classifyCandidate({
+      ...metadata, title, plannedRelease: '18', scope: 'This document specifies the MAC protocol for NR.',
+    }, tracks), null, title);
+  }
+});
+
+test('overview scope keeps RRC states and MAC scheduling and excludes other Layer 2 sublayers', () => {
+  const sections = [
+    ['5', 'Physical Layer'], ['5.1', 'Waveform, numerology and frame structure'],
+    ['6', 'Layer 2'], ['6.2', 'MAC Sublayer'], ['6.2.1', 'Services and Functions'],
+    ['6.11', 'Backhaul Adaptation Protocol Sublayer'], ['6.11.3', 'Routing and BH-RLC-channel mapping'],
+    ['7', 'RRC'], ['7.6', 'Transport of NAS Messages'],
+    ['8', 'NG Identities'], ['8.3', 'User Data Transport on the CN-RAN Interface'],
+    ['9', 'Mobility and State Transitions'], ['9.2', 'Intra-NR'],
+    ['9.2.1', 'Mobility in RRC_IDLE'], ['9.2.1.1', 'Cell Selection'], ['9.2.2', 'Mobility in RRC_INACTIVE'],
+    ['9.2.3', 'Mobility in RRC_CONNECTED'], ['9.2.3.2', 'Handover'],
+    ['10', 'Scheduling'], ['10.1', 'Basic Scheduler Operation'], ['10.1.1', 'Void'],
+    ['10.1.2', 'O&M Requirements'],
+  ].map(([number, title]) => ({ number, id: number, title }));
+  const result = selectRanSections({ sections, references: [{ sectionId: '6.11' }, { sectionId: '10.1' }] });
+  assert.deepEqual(result.sections.map(({ id }) => id), [
+    '5', '5.1', '6.2', '6.2.1', '7', '7.6', '8.3', '9.2.1', '9.2.1.1', '9.2.2', '9.2.3', '9.2.3.2', '10', '10.1',
+  ]);
+  assert.deepEqual(result.references, [{ sectionId: '10.1' }]);
+});
+
+test('RAN catalogue admits scope-only titles and revalidates listed titles against official details within the same budget', async (t) => {
+  const store = await openTestStore(t);
+  const detailUrl = 'https://portal.3gpp.org/desktopmodules/Specifications/SpecificationDetails.aspx?specificationId=';
+  const archiveUrl = 'https://www.3gpp.org/ftp/Specs/archive/38_series/';
+  const details = (number, title, scope = '') => new Response(
+    `<span id="referenceVal">${number}</span><span id="typeVal">Technical Specification (TS)</span>` +
+    `<span id="titleVal">${title}</span><span id="scopeVal">${scope}</span>`);
+  const fetchPage = async (url) => {
+    if (url === nrWorkItem) return new Response('<table>' +
+      '<tr><td>38.997</td><td>TS</td><td>NR; Radio interface design</td><td><img onclick="/desktopmodules/Specifications/SpecificationDetails.aspx?specificationId=997"></td></tr>' +
+      '<tr><td>38.998</td><td>TS</td><td>NR; Radio Resource Control (RRC)</td><td><img onclick="/desktopmodules/Specifications/SpecificationDetails.aspx?specificationId=998"></td></tr>' +
+      '</table>');
+    if (url === ngWorkItem) return new Response('0 specifications found');
+    if (url === detailUrl + '997') return details('38.997', 'NR; Radio interface design', 'The present document specifies the radio link control protocol.');
+    if (url === detailUrl + '998') return details('38.998', 'NR; RRC operations, administration and maintenance');
+    if (url === archiveUrl + '38.997/') return new Response('<a href="38997-i00.zip">ZIP</a>');
+    if (url === archiveUrl + '38.998/') return new Response('<a href="38998-i00.zip">ZIP</a>');
+    return new Response(null, { status: 404 });
+  };
+  const options = {
+    store, fetchPage, enabledTracks: ['ran'], adapters: { '3GPP': threeGppAdapter },
+    budget: { ...instantBudget, maxRequests: 1 },
+  };
+  for (let round = 0; round < 12; round++) {
+    const result = await collectEditions({ ...options, now: 1000 + round });
+    assert.ok(result.requests <= 1);
+  }
+  assert.equal(store.getCandidate('ts-38-997').status, 'admitted');
+  assert.deepEqual(store.getCandidate('ts-38-997').ranLayers, ['RLC']);
+  assert.equal(store.getCandidate('ts-38-998').status, 'candidate');
+  assert.deepEqual(store.listJobs().map(({ edition }) => edition.documentId), ['ts-38-997']);
 });
 
 test('RAN and 6G discovery of the same official document retain one phase-one identity', async (t) => {

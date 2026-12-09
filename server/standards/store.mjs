@@ -110,6 +110,17 @@ const schema = `
 const candidateFields = ['documentId', 'authority', 'code', 'sourceUrl', 'track', 'reason', 'status'];
 const editionFields = ['editionKey', 'releaseKey', 'version', 'officialStatus', 'downloadUrl', 'format', 'language'];
 const requiredEditionFields = [...candidateFields, ...editionFields];
+const collectionAllowed = `(
+  d.legacy_json IS NOT NULL OR (
+    json_extract(c.data, '$.status') = 'admitted'
+    AND json_extract(c.data, '$.track') IN (SELECT value FROM json_each(?))
+    AND (
+      json_extract(c.data, '$.track') <> 'ran'
+      OR json_extract(c.data, '$.scopeEvidence.track') IS NOT 'ran'
+      OR json_extract(c.data, '$.ranMetadataChecked') = 1
+    )
+  )
+)`;
 const encode = JSON.stringify;
 const decode = (json) => json == null ? null : JSON.parse(json);
 
@@ -312,6 +323,11 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       'UPDATE documents SET legacy_json = ?, completed = ?, updated_at = ? WHERE document_id = ?'
     ),
     getCandidate: db.prepare('SELECT data FROM candidates WHERE document_id = ?'),
+    allowedCandidate: db.prepare(`
+      SELECT c.data
+      FROM candidates c JOIN documents d USING (document_id)
+      WHERE c.document_id = ? AND ${collectionAllowed}
+    `),
     saveCandidate: db.prepare(`
       INSERT INTO candidates (document_id, data) VALUES (?, ?)
       ON CONFLICT (document_id) DO UPDATE SET data = excluded.data
@@ -336,11 +352,24 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
     `),
     claimJob: db.prepare(`
       UPDATE jobs SET status = 'running', lease_token = ?, lease_expires_at = ?, attempts = attempts + 1,
-        edition_json = (SELECT data FROM editions WHERE document_id = jobs.document_id AND edition_key = jobs.edition_key)
+        edition_json = (
+          SELECT CASE WHEN ? IS NULL THEN e.data ELSE json_patch(e.data, json_object(
+            'track', CASE
+              WHEN d.legacy_json IS NOT NULL AND json_extract(c.data, '$.track') <> '6g' THEN 'legacy'
+              ELSE json_extract(c.data, '$.track')
+            END,
+            'status', 'admitted', 'reason', json_extract(c.data, '$.reason'),
+            'ranLayers', json_extract(c.data, '$.ranLayers'),
+            'ranSectionOnly', json_extract(c.data, '$.ranSectionOnly')
+          )) END
+          FROM editions e JOIN candidates c USING (document_id) JOIN documents d USING (document_id)
+          WHERE e.document_id = jobs.document_id AND e.edition_key = jobs.edition_key
+        )
       WHERE job_id = (
-        SELECT job_id FROM jobs
-        WHERE (status IN ('queued', 'retry') AND available_at <= ?)
-           OR (status = 'running' AND lease_expires_at <= ?)
+        SELECT job_id FROM jobs j JOIN candidates c USING (document_id) JOIN documents d USING (document_id)
+        WHERE ((status IN ('queued', 'retry') AND available_at <= ?)
+           OR (status = 'running' AND lease_expires_at <= ?))
+          AND (? IS NULL OR ${collectionAllowed})
         ORDER BY available_at, job_id LIMIT 1
       )
       RETURNING *
@@ -424,7 +453,10 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
     statements.saveEdition.run(documentId, editionKey, encode(edition));
     if (previous?.head_revision_id) {
       const oldEdition = decode(previous.data);
-      if (oldEdition.officialStatus !== edition.officialStatus || compareDefaultEditions(oldEdition, edition) !== 0) {
+      if (oldEdition.officialStatus !== edition.officialStatus
+        || oldEdition.title !== edition.title
+        || oldEdition.sourceUrl !== edition.sourceUrl
+        || compareDefaultEditions(oldEdition, edition) !== 0) {
         statements.dirtyProjection.run();
       }
     }
@@ -624,10 +656,17 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
       } : null;
     },
 
-    claimJob({ now = clock(), availableBefore = now, leaseMs = 300_000 } = {}) {
+    getCollectionCandidate(documentId, enabledTracks) {
+      return decode(statements.allowedCandidate.get(documentId, encode(['legacy', ...enabledTracks]))?.data);
+    },
+
+    claimJob({ now = clock(), availableBefore = now, leaseMs = 300_000, enabledTracks } = {}) {
       if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) throw new TypeError('leaseMs must be a positive integer');
       const time = milliseconds(now);
-      return decodeJob(statements.claimJob.get(randomUUID(), milliseconds(time + leaseMs), milliseconds(availableBefore), time));
+      const tracks = enabledTracks ? encode(['legacy', ...enabledTracks]) : null;
+      return decodeJob(statements.claimJob.get(
+        randomUUID(), milliseconds(time + leaseMs), tracks, milliseconds(availableBefore), time, tracks, tracks,
+      ));
     },
 
     completeJob(jobId, leaseToken, result) {

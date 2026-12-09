@@ -4,7 +4,15 @@ import type { Evidence, Publication, Relationship, SpecDocument } from '../types
 export interface ReaderTarget {
   revisionId?: string;
   sectionId?: string;
-  evidence?: Evidence;
+  range?: Pick<Evidence['location'], 'start' | 'end'>;
+  counterpart?: {
+    documentId: string;
+    revisionId: string;
+    sectionId?: string;
+    range?: Pick<Evidence['location'], 'start' | 'end'>;
+    type: Relationship['type'];
+    inferred: boolean;
+  };
 }
 
 export const relationshipLabels = {
@@ -37,7 +45,7 @@ function EvidenceLink({ evidence, onOpen }: {
     <div className="mt-2 border-l border-[#5b8def]/50 pl-3 text-sm">
       <blockquote className="whitespace-pre-wrap break-words text-[#c3c6d4]">{evidence.quote}</blockquote>
       <button type="button" className={`mt-1 ${linkClass}`}
-        onClick={() => onOpen(evidence.documentId, { revisionId: evidence.revisionId, sectionId: evidence.sectionId, evidence })}>
+        onClick={() => onOpen(evidence.documentId, { revisionId: evidence.revisionId, sectionId: evidence.sectionId, range: evidence.location })}>
         § {evidence.sectionId} 원문 근거
       </button>
       <p className="mt-1 break-words font-mono text-[11px] text-[#8d909e]">
@@ -120,8 +128,21 @@ export function EditionKnowledge({ publication, onOpen }: {
   );
 }
 
-export function EditionSource({ publication, target }: { publication: Publication; target: ReaderTarget }) {
+export function EditionSource({
+  publication,
+  specs,
+  incomingRelationships,
+  target,
+  onOpen,
+}: {
+  publication: Publication;
+  specs: SpecDocument[];
+  incomingRelationships?: Relationship[];
+  target: ReaderTarget;
+  onOpen: (id: string, target: ReaderTarget) => void;
+}) {
   const highlighted = useRef<HTMLDetailsElement>(null);
+  const byId = new Map(specs.map((item) => [item.id, item.code]));
   useEffect(() => {
     if (!highlighted.current) return;
     highlighted.current.open = true;
@@ -137,7 +158,48 @@ export function EditionSource({ publication, target }: { publication: Publicatio
       <div className="mt-3 space-y-2">
         {publication.sections.map((section) => {
           const active = target.sectionId === section.id;
-          const range = active ? target.evidence?.location : undefined;
+          const range = active ? target.range : undefined;
+          const outgoing = publication.analysis.relationships.filter((edge) => edge.sourceEvidence.sectionId === section.id);
+          const incoming = (incomingRelationships ?? []).filter((edge) => edge.targetEvidence?.sectionId === section.id);
+          const isSelectedCounterpart = (edge: Relationship) => Boolean(
+            active &&
+            target.counterpart &&
+            edge.targetDocumentId === target.counterpart.documentId &&
+            edge.targetRevisionId === target.counterpart.revisionId &&
+            edge.type === target.counterpart.type,
+          );
+          const counterpartLinks = [
+            ...outgoing.map((edge) => ({
+              selected: isSelectedCounterpart(edge),
+              label: `${relationshipLabels[edge.type]}${edge.inferred ? ' · 추론' : ''}`,
+              documentId: edge.targetDocumentId,
+              revisionId: edge.targetRevisionId,
+              sectionId: edge.targetEvidence?.sectionId,
+              range: edge.targetEvidence?.location,
+              description: edge.description,
+              quote: edge.targetEvidence?.quote,
+            })),
+            ...(active && target.counterpart && !outgoing.some(isSelectedCounterpart) ? [{
+              selected: true,
+              label: `${relationshipLabels[target.counterpart.type]}${target.counterpart.inferred ? ' · 추론' : ''}`,
+              documentId: target.counterpart.documentId,
+              revisionId: target.counterpart.revisionId,
+              sectionId: target.counterpart.sectionId,
+              range: target.counterpart.range,
+              description: null,
+              quote: undefined,
+            }] : []),
+            ...incoming.map((edge) => ({
+              selected: false,
+              label: `${relationshipLabels[edge.type]}${edge.inferred ? ' · 추론' : ''} · 참조 출처`,
+              documentId: edge.sourceDocumentId,
+              revisionId: edge.sourceRevisionId,
+              sectionId: edge.sourceEvidence.sectionId,
+              range: edge.sourceEvidence.location,
+              description: edge.description,
+              quote: undefined,
+            })),
+          ];
           return (
             <details key={section.id} ref={active ? highlighted : undefined} tabIndex={active ? -1 : undefined}
               className={`scroll-mt-24 rounded-lg border p-3 ${active ? 'border-[#5b8def]/70' : 'border-white/10'}`}>
@@ -145,6 +207,41 @@ export function EditionSource({ publication, target }: { publication: Publicatio
               <div className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#c3c6d4]">
                 {range ? <>{section.text.slice(0, range.start)}<mark className="bg-[#ffb960] text-[#101319]">{section.text.slice(range.start, range.end)}</mark>{section.text.slice(range.end)}</> : section.text}
               </div>
+              {counterpartLinks.length > 0 && (
+                <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+                  <p className="text-xs font-semibold text-[#8d909e]">연결된 상대 규격</p>
+                  {counterpartLinks.map((item, index) => (
+                    <div
+                      key={index}
+                      className={`rounded-lg border px-3 py-2 text-xs ${item.selected ? 'border-[#5b8def]/70 bg-[#151a22]' : 'border-white/10'}`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[#ffb960]">{item.label}</span>
+                        {item.selected && <span className="text-[#aec6ff]">선택한 관계</span>}
+                        <button
+                          type="button"
+                          className={linkClass}
+                          onClick={() =>
+                            onOpen(item.documentId, {
+                              revisionId: item.revisionId,
+                              sectionId: item.sectionId,
+                              range: item.range,
+                            })
+                          }
+                        >
+                          {byId.get(item.documentId) ?? item.documentId} 해당 판 열기{item.sectionId ? ` · § ${item.sectionId}` : ''}
+                        </button>
+                      </div>
+                      {item.description && <p className="mt-1 text-[#c3c6d4]">{item.description}</p>}
+                      {item.quote && (
+                        <blockquote className="mt-1.5 border-l border-[#5b8def]/40 pl-2 text-[#c3c6d4]">
+                          {item.quote}
+                        </blockquote>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </details>
           );
         })}

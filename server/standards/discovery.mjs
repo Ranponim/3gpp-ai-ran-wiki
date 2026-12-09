@@ -123,15 +123,20 @@ export async function collectEditions({
 
   function admit(candidate) {
     const previous = known.get(candidate.documentId);
+    if (candidate.scopeEvidence?.track === 'ran' && previous?.ranMetadataChecked) return previous;
+    return save(classify(candidate, previous));
+  }
+
+  function classify(candidate, previous, reviewed = false) {
     const scope = classifyCandidate(candidate, enabledTracks);
     if (previous?.status === 'admitted' && ['6g', 'legacy'].includes(previous.track) && scope?.track === 'ran') {
-      return save({ ...candidate, ...scope, ...previous, ranLayers: scope.ranLayers, ranSectionOnly: scope.ranSectionOnly });
+      return { ...candidate, ...scope, ...previous, ranLayers: scope.ranLayers, ranSectionOnly: scope.ranSectionOnly };
     }
-    if (scope) return save({ ...candidate, ...scope, status: 'admitted' });
-    if (previous?.status === 'admitted') {
-      return save({ ...candidate, track: previous.track, reason: previous.reason, status: previous.status });
+    if (scope) return { ...candidate, ...scope, status: 'admitted' };
+    if (previous?.status === 'admitted' && !(reviewed && previous.track === 'ran')) {
+      return { ...candidate, track: previous.track, reason: previous.reason, status: previous.status };
     }
-    return save({ ...candidate, track: 'unclassified', status: 'candidate' });
+    return { ...candidate, track: 'unclassified', status: 'candidate', ranLayers: undefined, ranSectionOnly: undefined };
   }
 
   const legacyIds = new Set();
@@ -150,6 +155,10 @@ export async function collectEditions({
   }
 
   const tracks = new Set(enabledTracks);
+  const needsRanReview = (candidate) => tracks.has('ran')
+    && (!candidate.ranMetadataChecked || checkedAt - (candidate.ranMetadataCheckedAt ?? 0) >= recheckAfterMs)
+    && (candidate.track === 'ran' || candidate.scopeEvidence?.track === 'ran')
+    && adapterFor(adapters, candidate.authority)?.reviewCandidate;
   const isTracked = ({ documentId, status, track, authority }) => status === 'admitted'
     && (track === 'legacy' || legacyIds.has(documentId) || tracks.has(track))
     && adapterFor(adapters, authority)?.listEditions;
@@ -176,7 +185,8 @@ export async function collectEditions({
     && Boolean(adapterFor(adapters, authority)?.resolveCitation);
   const hasCitations = distinctCitations.some(canResolve);
   const canScout = catalogues.length > 0 || hasCitations;
-  const hasTrackedDocuments = maxCandidates > 0 && [...known.values()].some(isTracked);
+  const isDiscoveryTarget = (candidate) => isTracked(candidate) || needsRanReview(candidate);
+  const hasTrackedDocuments = maxCandidates > 0 && [...known.values()].some(isDiscoveryTarget);
   const alternate = hasTrackedDocuments && maxRequests > 0 && maxRequests <= 2 && canScout;
   const catalogueTurn = alternate && priorCursor.catalogueTurn;
   const reserved = hasTrackedDocuments && !catalogueTurn ? Math.max(2, Math.ceil(maxRequests / 2)) : 0;
@@ -252,19 +262,40 @@ export async function collectEditions({
     });
   }
 
-  const tracked = [...known.values()].filter(isTracked)
+  const tracked = [...known.values()].filter(isDiscoveryTarget)
     .sort((left, right) => (left.lastDiscoveryAt ?? -1) - (right.lastDiscoveryAt ?? -1)
       || Number(left.track === 'legacy') - Number(right.track === 'legacy'));
   const pending = [];
-  for (const { lastDiscoveryAt: _previousCheck, editionContinuation, ...candidate } of tracked.slice(0, maxCandidates)) {
+  for (const { lastDiscoveryAt: _previousCheck, editionContinuation, ...startingCandidate } of tracked.slice(0, maxCandidates)) {
     if (requester.exhausted) break;
-    const { documentId, authority } = candidate;
+    const { documentId, authority } = startingCandidate;
+    let candidate = startingCandidate;
+    const adapter = adapterFor(adapters, authority);
+    if (needsRanReview(candidate)) {
+      try {
+        const metadata = await adapter.reviewCandidate(candidate, {
+          ...options, redirectContinuation: candidate.ranMetadataRedirect,
+        });
+        candidate = save(classify({
+          ...candidate, ...metadata, ranMetadataChecked: true, ranMetadataCheckedAt: checkedAt,
+          ranMetadataRedirect: undefined, lastDiscoveryAt: checkedAt,
+        }, candidate, true));
+      } catch (error) {
+        store.upsertCandidate({
+          ...candidate, lastDiscoveryAt: checkedAt,
+          ranMetadataRedirect: error.redirectContinuation ?? candidate.ranMetadataRedirect,
+        });
+        if (error.code !== 'REQUEST_BUDGET') report(authority, 'metadata', error, documentId);
+        continue;
+      }
+      if (requester.exhausted || !isTracked(candidate)) continue;
+    }
     let editions;
     let officialMetadata;
     let nextEditionContinuation = editionContinuation;
     try {
       signal?.throwIfAborted();
-      editions = await adapterFor(adapters, authority).listEditions(candidate, {
+      editions = await adapter.listEditions(candidate, {
         ...options,
         previousEdition: (editionKey) => store.getEdition(documentId, editionKey),
         continuation: editionContinuation,
@@ -275,10 +306,14 @@ export async function collectEditions({
     } catch (error) {
       report(authority, 'editions', error, documentId);
     }
-    store.upsertCandidate({
-      ...candidate, ...officialMetadata, editionContinuation: nextEditionContinuation, lastDiscoveryAt: checkedAt,
-    });
-    if (!editions) continue;
+    const updated = { ...candidate, ...officialMetadata, editionContinuation: nextEditionContinuation, lastDiscoveryAt: checkedAt };
+    const revalidated = officialMetadata && candidate.track === 'ran' ? classify(updated, candidate, true) : updated;
+    store.upsertCandidate(revalidated);
+    if (!editions || !isTracked(revalidated)) continue;
+    if (officialMetadata && candidate.track === 'ran') {
+      const { track, status, reason, ranLayers, ranSectionOnly } = revalidated;
+      editions = editions.map((edition) => ({ ...edition, track, status, reason, ranLayers, ranSectionOnly }));
+    }
 
     const storedEditions = new Map();
     for (const edition of editions) {

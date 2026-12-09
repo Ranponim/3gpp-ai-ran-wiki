@@ -6,7 +6,7 @@ import { analyzeRevision } from './analyze.mjs';
 import { parseEdition } from './parse.mjs';
 import { diffSections } from './diff.mjs';
 import { projectWiki } from './wiki-view.mjs';
-import { selectRanSections } from './ran-scope.mjs';
+import { scopeRanPublication } from './ran-scope.mjs';
 
 const acquisitionFields = [
   'authority',
@@ -20,7 +20,7 @@ const acquisitionFields = [
   'format',
 ];
 const supported = /\.(zip|docx|pdf)$/i;
-async function scanInbox(store, config) {
+async function scanInbox(store, config, enabledTracks) {
   const dir = path.join(config.dataDir, 'drop');
   await mkdir(dir, { recursive: true });
   const files = (await readdir(dir, { withFileTypes: true })).filter(
@@ -35,6 +35,8 @@ async function scanInbox(store, config) {
       if (!stat.isFile() || stat.size > 4096) continue;
       const { documentId, editionKey } = JSON.parse(await readFile(sidecar, 'utf8'));
       if (typeof documentId !== 'string' || typeof editionKey !== 'string') continue;
+      const admission = store.getCollectionCandidate(documentId, enabledTracks);
+      if (!admission) continue;
       const edition = store.getEdition(documentId, editionKey);
       if (!edition || edition.sourceAvailable === false || !file.toLowerCase().endsWith('.' + edition.format))
         continue;
@@ -42,7 +44,8 @@ async function scanInbox(store, config) {
       if (!associated.has(key)) associated.set(key, []);
       associated.get(key).push(file);
       const { lastResult, lastCheckedAt, ...source } = edition;
-      store.enqueueEdition(source, { recheck: true });
+      const { track, status, reason } = admission;
+      store.enqueueEdition({ ...source, track, status, reason }, { recheck: true });
     } catch (error) {
       if (error.code !== 'ENOENT' && !(error instanceof SyntaxError) && !(error instanceof TypeError))
         throw error;
@@ -70,7 +73,8 @@ async function archiveVerified(files, bytes, dir) {
 function history(store) {
   return store
     .listPublications(undefined, { summaryOnly: true })
-    .flatMap((p) => store.listPublications(p.revision.documentId));
+    .flatMap((p) => store.listPublications(p.revision.documentId))
+    .map((publication) => scopeRanPublication(publication.revision, publication));
 }
 
 async function acquireJob({ store, job, config, signal, files }) {
@@ -165,11 +169,12 @@ export async function runCollection({ store, adapters = officialAdapters, model,
     errors: [],
   };
   try {
+    const enabledTracks = config.enabledTracks ?? ['6g'];
     const citations = store.publishedGraph().flatMap((p) => p.analysis.unresolvedReferences);
     const discovery = await collectEditions({
       store,
       adapters,
-      enabledTracks: config.enabledTracks,
+      enabledTracks,
       budget: config.discovery,
       fetchPage: config.fetchPage,
       signal,
@@ -177,12 +182,12 @@ export async function runCollection({ store, adapters = officialAdapters, model,
     });
     summary.requests = discovery.requests;
     summary.errors.push(...discovery.errors);
-    const inbox = await scanInbox(store, config);
+    const inbox = await scanInbox(store, config, enabledTracks);
     summary.pendingInbox = inbox.count;
     const readyAt = Date.now();
     for (let i = 0; i < (config.maxJobs ?? 8); i++) {
       signal.throwIfAborted();
-      const job = store.claimJob({ availableBefore: readyAt, leaseMs: config.jobLeaseMs ?? 3 * 60 * 60_000 });
+      const job = store.claimJob({ availableBefore: readyAt, leaseMs: config.jobLeaseMs ?? 3 * 60 * 60_000, enabledTracks });
       if (!job) break;
       const { jobId, leaseToken, edition } = job;
       try {
@@ -203,7 +208,7 @@ export async function runCollection({ store, adapters = officialAdapters, model,
         let publication = { revision };
         if (!store.getPublication(edition.documentId, revision.revisionId)) {
           const parsed = await parseEdition(acquired);
-          const scoped = revision.track === 'ran' && revision.ranSectionOnly ? selectRanSections(parsed) : parsed;
+          const scoped = scopeRanPublication(revision, parsed);
           const analysis = await analyzeRevision({
             revision,
             parsed: scoped,

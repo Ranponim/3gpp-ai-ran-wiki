@@ -51,7 +51,17 @@ export const Topology3D: React.FC<Topology3DProps> = ({
   const selectedEdges = useMemo(() => relationships.filter(({ sourceDocumentId, targetDocumentId }) =>
     sourceDocumentId === selectedSpec?.id || targetDocumentId === selectedSpec?.id), [relationships, selectedSpec?.id]);
   const openEdge = React.useCallback((edge: GraphRelationship) => onOpenReader(edge.sourceDocumentId, 'source', {
-    revisionId: edge.sourceRevisionId, sectionId: edge.sourceSectionId,
+    revisionId: edge.sourceRevisionId,
+    sectionId: edge.sourceSectionId,
+    range: edge.sourceRange,
+    counterpart: {
+      documentId: edge.targetDocumentId,
+      revisionId: edge.targetRevisionId,
+      sectionId: edge.targetSectionId ?? undefined,
+      range: edge.targetRange ?? undefined,
+      type: edge.type,
+      inferred: edge.inferred,
+    },
   }), [onOpenReader]);
 
   // Compute deterministic 3D coordinates per stratum

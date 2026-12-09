@@ -161,12 +161,13 @@ test('collection publishes revisions, follows citations, preserves history and r
   }
 });
 
-async function startApi(dataDir) {
+async function startApi(dataDir, enableRan = '0') {
   const child = spawn(process.execPath, ['server/index.mjs'], {
     env: {
       ...process.env,
       WIKI_DATA_DIR: dataDir,
       WIKI_COLLECTION_INTERVAL_MS: '0',
+      WIKI_ENABLE_RAN: enableRan,
       PORT: '0',
     },
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -189,6 +190,77 @@ async function startApi(dataDir) {
     },
   };
 }
+
+test('reader API reports opted-in RAN scope and has no browser collection routes', async (t) => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'wiki-reader-api-'));
+  const api = await startApi(dataDir, '1');
+  t.after(async () => {
+    await api.stop();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+  const summary = await (await fetch(api.url + '/summary')).json();
+  const retiredPaths = await Promise.all(['/drop', '/sync', '/fetch-official/ts-38-300'].map(async (route) =>
+    (await fetch(api.url + route, { method: 'POST' })).status));
+  assert.deepEqual({ phase2Enabled: summary.operations.phase2Enabled, retiredPaths }, {
+    phase2Enabled: true, retiredPaths: [404, 404, 404],
+  });
+});
+
+test('RAN overview extraction processes only protocol clauses while retaining the whole parsed edition', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wiki-ran-scope-'));
+  const store = openStandardsStore({ dbPath: path.join(dir, 'standards.sqlite'), rawDir: path.join(dir, 'raw') });
+  t.after(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const candidate = {
+    ...cited, code: 'TS 38.300', documentId: 'ts-38-300', title: 'NR; NR and NG-RAN Overall description; Stage-2',
+    sourceUrl: 'https://www.3gpp.org/dynareport/38300.htm', editionKey: '18.0.0', version: '18.0.0',
+    releaseKey: '18', officialStatus: 'active', format: 'docx', language: 'en',
+    downloadUrl: 'https://www.3gpp.org/ftp/38300.docx',
+  };
+  const zip = new AdmZip(await fixture('sample-clause.docx'));
+  const document = zip.readAsText('word/document.xml');
+  zip.updateFile('word/document.xml', Buffer.from(document.replace('<w:t>Scope</w:t>', '<w:t>NG Interface</w:t>')));
+  const result = await runCollection({
+    store, model,
+    adapters: { '3GPP': {
+      discover: async ({ track }) => track === 'ran' ? [candidate] : [],
+      listEditions: async (classified) => [classified],
+    } },
+    config: {
+      dataDir: dir, enabledTracks: ['6g', 'ran'], discovery: { includeLegacy: false },
+      fetchPage: async () => new Response(zip.toBuffer()),
+    },
+  });
+  assert.equal(result.published, 1, JSON.stringify(result.errors));
+  const spec = getWikiDocument({ store, documentId: 'ts-38-300' });
+  assert.equal(spec.category, 'ran');
+  assert.equal(spec.stratum, '3gpp-ran');
+  assert.equal(spec.coverage.processedSections, 1);
+  assert.equal(spec.coverage.scopeExcludedSections, 1);
+  assert.equal(spec.publication.sections.length, 2);
+
+  const referencing = new AdmZip(await fixture('sample-clause.docx'));
+  referencing.updateFile('word/document.xml', Buffer.from(referencing.readAsText('word/document.xml')
+    .replace('TS 38.331', 'TS 38.300')));
+  store.enqueueEdition({
+    ...fresh, editionKey: '18.0.0', version: '18.0.0', releaseKey: '18', format: 'docx', language: 'en',
+    officialStatus: 'study_report', downloadUrl: 'https://www.3gpp.org/ftp/38960.docx',
+  });
+  const compared = new Set();
+  await runCollection({
+    store, adapters: {},
+    config: { dataDir: dir, discovery: { maxRequests: 0 }, fetchPage: async () => new Response(referencing.toBuffer()) },
+    model: {
+      async extract(input) {
+        for (const item of input.candidates) compared.add(item.sectionId);
+        return model.extract(input);
+      },
+    },
+  });
+  assert.deepEqual([...compared], ['clause-1']);
+});
 
 test('normal Express entry point persists notes and reading state in an isolated directory', async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'wiki-api-'));
@@ -221,6 +293,46 @@ test('normal Express entry point persists notes and reading state in an isolated
     if (api) await api.stop();
     await rm(dataDir, { recursive: true, force: true });
   }
+});
+
+test('default collection pauses existing RAN jobs and known inbox files while processing phase-one jobs', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wiki-ran-gate-'));
+  const store = openStandardsStore({ dbPath: path.join(dir, 'standards.sqlite'), rawDir: path.join(dir, 'raw') });
+  t.after(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const settings = { releaseKey: '18', officialStatus: 'active', format: 'docx', language: 'en' };
+  const phaseTwo = {
+    ...fresh, ...settings, code: 'TS 38.321', documentId: 'ts-38-321', documentType: 'ts',
+    sourceUrl: 'https://www.3gpp.org/dynareport/38321.htm', downloadUrl: 'https://www.3gpp.org/ftp/38321.docx',
+    editionKey: '18.0.0', version: '18.0.0', track: 'ran',
+  };
+  const phaseOne = {
+    ...fresh, ...settings, editionKey: '18.0.0', version: '18.0.0',
+    downloadUrl: 'https://www.3gpp.org/ftp/38960.docx',
+  };
+  store.enqueueEdition(phaseTwo);
+  store.refreshEdition({ ...phaseTwo, editionKey: '18.1.0', version: '18.1.0' });
+  store.enqueueEdition(phaseOne);
+  const bytes = await fixture('sample-clause.docx');
+  await mkdir(path.join(dir, 'drop'));
+  await writeFile(path.join(dir, 'drop', 'mac.docx'), bytes);
+  await writeFile(path.join(dir, 'drop', 'mac.docx.json'), JSON.stringify({ documentId: 'ts-38-321', editionKey: '18.1.0' }));
+  const fetched = [];
+  const config = {
+    dataDir: dir, discovery: { includeLegacy: false, maxRequests: 0 }, download: { hostIntervalMs: 0 },
+    fetchPage: async (url) => { fetched.push(url); return new Response(bytes); },
+  };
+  const off = await runCollection({ store, config, model, adapters: {} });
+  assert.equal(off.published, 1);
+  assert.equal(off.pendingInbox, 1);
+  assert.deepEqual(fetched, [phaseOne.downloadUrl]);
+  assert.deepEqual(store.listJobs().filter(({ edition }) => edition.track === 'ran').map(({ status }) => status), ['queued']);
+  assert.equal(store.listPublications(phaseTwo.documentId).length, 0);
+  const on = await runCollection({ store, config: { ...config, enabledTracks: ['6g', 'ran'] }, model, adapters: {} });
+  assert.equal(on.published, 2);
+  assert.equal(on.pendingInbox, 0);
 });
 
 for (const problem of ['rotated URL', 'missing checkpoint bytes', 'corrupt checkpoint bytes']) {
@@ -427,4 +539,74 @@ test('links the index and relationships to the exported long Unicode document fi
   const relatedTarget = ref.match(/Cross-WG Related: \[\[([^\]|]+)(?:\|[^\]]+)?\]\]/)[1];
   assert.equal(relatedTarget, indexTarget);
   assert.ok((await readdir(path.join(dir, 'docs'))).includes(indexTarget + '.md'));
+});
+
+test('summary edges carry source and target ranges and projection generation tracks updates', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wiki-graph-ranges-'));
+  const store = openStandardsStore({ dbPath: path.join(dir, 'standards.sqlite'), rawDir: path.join(dir, 'raw') });
+  t.after(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const baseDocx = await fixture('sample-clause.docx');
+  const olderDocx = new AdmZip(baseDocx);
+  olderDocx.updateFile('word/document.xml', Buffer.from(olderDocx.readAsText('word/document.xml').replace('handover.', 'legacy handover.')));
+  const targetEdition = {
+    ...cited, editionKey: '20.0.0', version: '20.0.0', releaseKey: '20', officialStatus: 'active',
+    format: 'docx', language: 'en', downloadUrl: 'https://www.3gpp.org/ftp/ts-38-331.docx',
+  };
+  const sourceEdition = {
+    ...fresh, editionKey: '18.1.0', version: '18.1.0', releaseKey: '18', officialStatus: 'draft',
+    format: 'docx', language: 'en', downloadUrl: 'https://www.3gpp.org/ftp/tr-38-960.docx',
+  };
+  let status = 'draft';
+  let title = fresh.title;
+  const adapters = {
+    '3GPP': {
+      discover: async () => [],
+      listEditions: async (c) => c.documentId === cited.documentId ? [targetEdition] : [{ ...sourceEdition, officialStatus: status, title }],
+    },
+  };
+  store.enqueueEdition(targetEdition);
+  store.enqueueEdition(sourceEdition);
+  const relationModel = {
+    extract: async ({ task, sections, candidates }) => {
+      if (task === 'knowledge') return { concepts: [], requirements: [] };
+      const source = sections.find((item) => item.sectionId === 'clause-1');
+      const target = candidates.find((item) => item.sectionId === 'clause-1');
+      if (!source || !target) return { relationships: [] };
+      return {
+        relationships: [{
+          type: 'complements',
+          description: 'Pairs mobility requirements',
+          sourceEvidence: { documentId: source.documentId, revisionId: source.revisionId, sectionId: source.sectionId, quote: 'The node shall support handover.' },
+          targetEvidence: { documentId: target.documentId, revisionId: target.revisionId, sectionId: target.sectionId, quote: 'The node shall support handover.' },
+        }],
+      };
+    },
+  };
+  const config = {
+    dataDir: dir, discovery: { includeLegacy: false, hostIntervalMs: 0 }, download: { hostIntervalMs: 0 },
+    fetchPage: async (url) => new Response(String(url).includes('old') ? olderDocx.toBuffer() : baseDocx),
+  };
+  assert.equal((await runCollection({ store, adapters, config, model: relationModel })).published, 2);
+  const initialView = buildWikiView(store);
+  const inferredEdge = initialView.relationships.find((edge) => edge.inferred);
+  const citationEdge = initialView.relationships.find((edge) => edge.type === 'explicit-citation');
+  assert.ok(inferredEdge?.sourceRange && inferredEdge.targetRange);
+  assert.equal(inferredEdge.targetSectionId, 'clause-1');
+  assert.equal(citationEdge?.targetSectionId, null);
+  assert.equal(citationEdge?.targetRange, null);
+
+  const g0 = initialView.operations.projection.generation;
+  store.enqueueEdition({ ...sourceEdition, editionKey: '18.0.0', version: '18.0.0', downloadUrl: 'https://www.3gpp.org/ftp/tr-38-960-old.docx' });
+  assert.equal((await runCollection({ store, adapters: {}, config: { ...config, discovery: { maxRequests: 0 } }, model: relationModel })).published, 1);
+  const g1 = buildWikiView(store).operations.projection.generation;
+  assert.ok(g1 > g0);
+
+  status = 'withdrawn';
+  title = 'Updated 6G title';
+  store.refreshEdition({ ...sourceEdition, officialStatus: status, title });
+  const g2 = buildWikiView(store).operations.projection.generation;
+  assert.ok(g2 > g1);
 });

@@ -123,8 +123,8 @@ export async function discover({ track, workItems = track === 'ran' ? ranWorkIte
 }
 
 function detailField(html, id) {
-  const match = html.match(new RegExp(`<span\\b[^>]*\\bid=["']${id}["'][^>]*>([\\s\\S]*?)</span>`, 'i'));
-  return match ? textContent(match[1]) : '';
+  const match = html.match(new RegExp(`<(span|div|p|textarea)\\b[^>]*\\bid=["']${id}["'][^>]*>([\\s\\S]*?)</\\1>`, 'i'));
+  return match ? textContent(match[2]) : '';
 }
 
 function detailPageUrl(candidate) {
@@ -174,11 +174,16 @@ async function metadataFor(candidate, options) {
     metadata = await readMetadata(candidate, options);
   } catch (error) {
     if (options.signal?.aborted) options.signal.throwIfAborted();
+    if (options.reviewScope) throw error;
     options.onError?.(error);
     return null;
   }
   if (cache.size < metadataCacheLimit) cache.set(documentId, metadata);
   return metadata;
+}
+
+function reviewCandidate(candidate, options) {
+  return metadataFor(candidate, { ...withRequester(options), reviewScope: true });
 }
 
 function editionFromLink(candidate, href, finalUrl, previousEdition) {
@@ -219,7 +224,9 @@ export async function listEditions(candidate, options = {}) {
   if (!page && part?.length === 1) {
     page = await readMarkup(sourceUrl.replace(/-(\w)\/$/, '-0$1/'), '3GPP', transport);
   }
-  const metadata = await metadataFor(candidate, transport);
+  const metadata = !transport.requester.exhausted || !candidate.ranMetadataChecked
+    ? await metadataFor(candidate, transport)
+    : null;
   if (metadata) transport.onMetadata?.(metadata);
   if (!page) return [];
   const documentedCandidate = { ...candidate, ...metadata };
@@ -244,6 +251,7 @@ export async function resolveCitation({ code }, options = {}) {
 export function createThreeGppAdapter({ workItems = defaultWorkItems } = {}) {
   return {
     discover: (options) => discover(options.track === '6g' ? { ...options, workItems } : options),
+    reviewCandidate,
     listEditions,
     resolveCitation,
     candidateFromLegacy,

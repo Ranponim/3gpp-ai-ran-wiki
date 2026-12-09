@@ -142,7 +142,9 @@ export function buildWikiView(store, { phase2Enabled = false } = {}) {
       .map(({ sourceEvidence, targetEvidence, ...edge }) => ({
         ...edge,
         sourceSectionId: sourceEvidence.sectionId,
+        sourceRange: { start: sourceEvidence.location.start, end: sourceEvidence.location.end },
         targetSectionId: targetEvidence?.sectionId ?? null,
+        targetRange: targetEvidence ? { start: targetEvidence.location.start, end: targetEvidence.location.end } : null,
       }));
     const lastRun = store.getLastRun();
     const lastAgentSync =

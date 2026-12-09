@@ -26,6 +26,7 @@ interface DocumentReaderProps {
   selected: SpecDocument;
   activeTab: ReaderTab;
   target: ReaderTarget;
+  projectionGeneration: number;
   backendConnected: boolean;
   onChangeTab: (tab: ReaderTab) => void;
   onOpenReader: (id: string, tab?: ReaderTab, target?: ReaderTarget) => void;
@@ -34,7 +35,7 @@ interface DocumentReaderProps {
 }
 
 export function DocumentReader({
-  specs, logs, selected, activeTab, target, backendConnected,
+  specs, logs, selected, activeTab, target, projectionGeneration, backendConnected,
   onChangeTab, onOpenReader, onToggleCompleted, onAddNote,
 }: DocumentReaderProps) {
   const [detail, setDetail] = useState<{ key: string; spec?: SpecDocument; error?: boolean }>();
@@ -63,7 +64,7 @@ export function DocumentReader({
       if (!signal.aborted) setDetail((previous) => ({ key: detailKey, spec: previous?.key === detailKey ? previous.spec : undefined, error: true }));
     });
     return () => controller.abort();
-  }, [backendConnected, detailKey, id, requestedRevisionId, retry]);
+  }, [backendConnected, detailKey, id, projectionGeneration, requestedRevisionId, retry]);
 
   useEffect(() => {
     if (!backendConnected || !defaultRevisionId) return;
@@ -73,10 +74,14 @@ export function DocumentReader({
     void loadVersions(id, signal).then((versions) => {
       if (!signal.aborted) setHistory({ key: historyKey, versions });
     }).catch(() => {
-      if (!signal.aborted) setHistory({ key: historyKey, error: true });
+      if (!signal.aborted) setHistory((previous) => ({
+        key: historyKey,
+        versions: previous?.key === historyKey ? previous.versions : undefined,
+        error: true,
+      }));
     });
     return () => controller.abort();
-  }, [backendConnected, defaultRevisionId, historyKey, id, retry]);
+  }, [backendConnected, defaultRevisionId, historyKey, id, projectionGeneration, retry]);
 
   const record = detail?.key === detailKey ? detail : undefined;
   const editions = history?.key === historyKey ? history.versions : undefined;
@@ -220,7 +225,13 @@ export function DocumentReader({
               {showMarkdown ? (
                 <pre className={`${panelClass} max-h-[42rem] overflow-auto whitespace-pre-wrap break-words text-xs`}>{record.spec.wikiMarkdown}</pre>
               ) : publication ? (
-                <EditionSource publication={publication} target={target} />
+                <EditionSource
+                  publication={publication}
+                  specs={specs}
+                  incomingRelationships={record.spec.incomingRelationships}
+                  target={target}
+                  onOpen={openSource}
+                />
               ) : editorial && (
                 <section className={panelClass}>
                   <h2 className="font-semibold">기존 위키 원문 기록</h2>
