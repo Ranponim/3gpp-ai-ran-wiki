@@ -39,3 +39,5 @@ npm run wiki:collect
 공식 PDF·DOCX·ZIP을 직접 확보한 경우 데이터 폴더의 `drop/`에 넣고 옆에 `파일명.확장자.json`을 둡니다. 예를 들어 `report.pdf.json`은 `{"documentId":"itu-r-m2576","editionKey":"R-REP-M.2576-2026"}`입니다. 서버가 이미 파악한 공식 판이어야 합니다. 수집기는 해당 판의 공식 URL에서 받은 원본과 로컬 바이트가 일치하는지 확인합니다. 공식 원본과 취득 기록을 저장하면 일치하는 파일과 메타데이터를 `archive/`에 보관합니다. 미확인 파일은 인박스에 남습니다.
 
 `standards.sqlite`는 작업·발행 이력·학습 메모·읽음 상태를 보관합니다. `raw/`는 SHA-256 기준 원본 저장소입니다. `docs/`, `index.md`, `log.md`는 DB에서 생성하며 출력에 실패한 경우 다음 실행에서 복구합니다. 백업할 때는 서버와 수집 CLI를 종료한 뒤 데이터 폴더 전체를 복사합니다.
+
+특정 판의 보관 원본은 `GET /api/wiki/docs/:id/versions/:revisionId/original`에서 받을 수 있습니다. 각 판의 `originalUrl`이 이 주소를 가리킵니다. 서버는 응답 전에 SHA-256을 검증합니다.

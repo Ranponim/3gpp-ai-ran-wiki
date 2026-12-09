@@ -23,13 +23,13 @@ export async function ensureWikiDirectories() {
 }
 
 export function renderSpecMarkdown(spec) {
-  const upstreamLinks = spec.upstream.length
+  const upstreamLinks = spec.upstream?.length
     ? spec.upstream.map((id) => `- Upstream: [[${id}]]`).join('\n')
     : '- Upstream: (Root / Foundational Baseline)';
-  const downstreamLinks = spec.downstream.length
+  const downstreamLinks = spec.downstream?.length
     ? spec.downstream.map((id) => `- Downstream: [[${id}]]`).join('\n')
     : '- Downstream: (Terminal / Leaf Normative or Study Spec)';
-  const relatedLinks = spec.related.length
+  const relatedLinks = spec.related?.length
     ? spec.related.map((id) => `- Cross-WG Related: [[${id}]]`).join('\n')
     : '- Cross-WG Related: None';
 
