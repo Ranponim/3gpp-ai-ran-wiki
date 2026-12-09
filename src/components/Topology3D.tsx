@@ -417,7 +417,7 @@ export const Topology3D: React.FC<Topology3DProps> = ({
             </h2>
           </div>
           <p className="mt-1 text-xs text-[#8d909e]">
-            5개 표준 계층(ITU-R → ITU-T → 3GPP Core → AI-RAN → NWDAF/보안) 간 상·하위 의존성 공간 맵
+            7개 표준 계층(ITU-R → ITU-T → 3GPP Core → 6G → AI-RAN → RAN → NWDAF/보안) 간 상·하위 의존성 공간 맵
           </p>
         </div>
 

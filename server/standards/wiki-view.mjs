@@ -67,6 +67,11 @@ function readerSpec(store, legacy, p, latest) {
     in_force: 'In Force',
     active: 'Active',
     published: 'Published',
+    approved: 'Approved',
+    under_study: 'Under Study',
+    study_report: 'Study Report',
+    superseded: 'Superseded',
+    unknown: 'Unknown',
   };
   return {
     ...editorial,

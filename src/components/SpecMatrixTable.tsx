@@ -49,10 +49,16 @@ export const SpecMatrixTable: React.FC<SpecMatrixTableProps> = ({
   const statusBadgeStyle = (status: SpecDocument['status']) => {
     switch (status) {
       case 'Draft':
+      case 'Under Study':
+      case 'Study Report':
         return 'border-[#ffb960]/35 bg-[#ffb960]/10 text-[#ffb960]';
       case 'Withdrawn':
+      case 'Superseded':
         return 'border-[#ffb4ab]/35 bg-[#93000a]/30 text-[#ffb4ab]';
       case 'Active':
+      case 'Approved':
+      case 'In Force':
+      case 'Published':
       case 'Ingested':
         return 'border-[#5b8def]/40 bg-[#5b8def]/12 text-[#aec6ff]';
       default:

@@ -22,12 +22,14 @@ export type StratumLayer =
 export type SpecStatus =
   | 'Published'
   | 'Active'
+  | 'Approved'
   | 'Draft'
   | 'Withdrawn'
   | 'In Force'
-  | 'study_report'
-  | 'superseded'
-  | 'unknown'
+  | 'Under Study'
+  | 'Study Report'
+  | 'Superseded'
+  | 'Unknown'
   | 'Ingested';
 
 export type PriorityLevel = 'P1' | 'P2' | 'P3';

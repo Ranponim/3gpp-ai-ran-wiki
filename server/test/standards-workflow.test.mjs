@@ -237,6 +237,8 @@ test('RAN overview extraction processes only protocol clauses while retaining th
   const spec = getWikiDocument({ store, documentId: 'ts-38-300' });
   assert.equal(spec.category, 'ran');
   assert.equal(spec.stratum, '3gpp-ran');
+  assert.strictEqual(spec.publication.revision.ranSectionOnly, true);
+  assert.match(buildWikiView(store).indexMarkdown, /\[\[ts-38-300\]\] \*\*TS 38\.300\*\*/);
   assert.equal(spec.coverage.processedSections, 1);
   assert.equal(spec.coverage.scopeExcludedSections, 1);
   assert.equal(spec.publication.sections.length, 2);

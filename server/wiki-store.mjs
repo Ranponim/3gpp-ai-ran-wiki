@@ -120,6 +120,7 @@ ${notesMd}
 export function renderIndexMarkdown(specs, lastSync) {
   const groups = [
     { id: 'six-g', heading: '3GPP 6G 공식 규격' },
+    { id: 'ran', heading: '3GPP RAN 프로토콜 규격' },
     { id: 'ai-ran-tr', heading: '1. 3GPP AI-RAN 직접 관련 TR' },
     { id: 'service-5gc-tr', heading: '2. 3GPP AI/ML 일반·서비스·5GC·관리·보안 TR' },
     { id: 'normative-ts', heading: '3. 3GPP AI/ML 규범 TS' },

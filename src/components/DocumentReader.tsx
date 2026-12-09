@@ -15,8 +15,9 @@ const tabs = [
 ] as const;
 
 const statusLabels: Record<string, string> = {
-  active: '변경 관리 중', draft: '초안', study_report: '연구 보고서', in_force: '유효',
-  superseded: '대체됨', withdrawn: '철회됨', published: '발행됨', unknown: '공식 상태 미확인',
+  active: '변경 관리 중', draft: '초안', study_report: '연구 보고서', under_study: '연구 중',
+  approved: '승인됨', in_force: '유효', superseded: '대체됨', withdrawn: '철회됨',
+  published: '발행됨', unknown: '공식 상태 미확인',
 };
 const officialStatus = (value: string) => statusLabels[value] ?? value;
 

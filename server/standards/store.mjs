@@ -360,7 +360,7 @@ export function openStandardsStore({ dbPath, rawDir, clock = Date.now }) {
             END,
             'status', 'admitted', 'reason', json_extract(c.data, '$.reason'),
             'ranLayers', json_extract(c.data, '$.ranLayers'),
-            'ranSectionOnly', json_extract(c.data, '$.ranSectionOnly')
+            'ranSectionOnly', CASE json_extract(c.data, '$.ranSectionOnly') WHEN 1 THEN json('true') WHEN 0 THEN json('false') END
           )) END
           FROM editions e JOIN candidates c USING (document_id) JOIN documents d USING (document_id)
           WHERE e.document_id = jobs.document_id AND e.edition_key = jobs.edition_key
