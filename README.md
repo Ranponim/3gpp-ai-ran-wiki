@@ -22,9 +22,9 @@ npm run wiki:collect
 
 첫 명령은 임시 저장소에서 기본 카탈로그와 공식 목록을 탐색해 후보와 작업 계획을 출력합니다. 두 번째 명령은 운영 데이터 폴더에서 예약 실행과 같은 발견·다운로드·분석·발행 과정을 한 번 수행합니다. 오류가 발생하면 CLI는 해당 단계를 출력하고 종료 코드 1을 반환합니다.
 
-서버에 `WIKI_LLM_MODEL`과 `WIKI_LLM_API_KEY` 또는 `OPENAI_API_KEY`를 설정합니다. OpenAI 호환 공급자의 API 주소는 `WIKI_LLM_BASE_URL`로 설정할 수 있습니다. 모델 설정이 없으면 원본 취득까지 진행하고 해당 작업을 재시도 상태로 기록합니다.
+서버의 `.env` 또는 환경 변수에 `WIKI_LLM_MODEL`과 `WIKI_LLM_API_KEY` 또는 `OPENAI_API_KEY`를 설정합니다. OpenAI 호환 공급자의 API 주소는 `WIKI_LLM_BASE_URL`로, 추론 모델의 추론 강도는 `WIKI_LLM_REASONING_EFFORT`(예: `none`, `low`)로 설정할 수 있습니다. 모델 설정이 없으면 원본 취득까지 진행하고 해당 작업을 재시도 상태로 기록합니다.
 
-기존 카탈로그 밖의 ITU-R M.2576 초판을 공식 소스에서 내려받아 근거 조항까지 확인했습니다. 이 발행 검증에는 테스트 모델을 사용했습니다. 실제 모델로 1차 발행을 검증한 다음 서버에서 `WIKI_ENABLE_RAN=1`을 설정하면 2차 신규 편입을 활성화할 수 있습니다. 2차 범위는 5G NR의 PHY, MAC, RLC, PDCP, SDAP, RRC 및 NG-U·NG-C입니다. 전체 RAN 개요서는 해당 프로토콜 조항을 추출 대상으로 삼습니다.
+기존 카탈로그 밖의 ITU-R M.2576-0 초판을 공식 소스에서 내려받아 OpenRouter(`deepseek/deepseek-v4.1-flash-1017`, `WIKI_LLM_REASONING_EFFORT=none`)로 27개 조항 전체를 분석하고 원문 근거 조항까지 발행하는 1차 검증을 마쳤습니다. 서버에서 `WIKI_ENABLE_RAN=1`을 설정하면 2차 신규 편입을 활성화할 수 있습니다. 2차 범위는 5G NR의 PHY, MAC, RLC, PDCP, SDAP, RRC 및 NG-U·NG-C입니다. 전체 RAN 개요서는 해당 프로토콜 조항을 추출 대상으로 삼습니다.
 
 | 환경 변수 | 기본값 | 용도 |
 | --- | --- | --- |
@@ -37,6 +37,8 @@ npm run wiki:collect
 | `WIKI_MAX_DOWNLOADS` | 8 | 회차별 신규 작업 등록 한도 |
 | `WIKI_MAX_JOBS` | 8 | 회차별 처리 작업 수 |
 | `WIKI_MODEL_REQUESTS_PER_JOB` | 128 | 원본 하나의 최대 모델 요청 수 |
+| `WIKI_LLM_REASONING_EFFORT` | 미설정 | OpenAI 호환 추론 모델의 `reasoning_effort` 전달 값 (`none` 등) |
+| `WIKI_LLM_TIMEOUT_MS` | 45000 | 모델 요청당 제한 시간(ms) |
 | `WIKI_RETRY_MS` | 60000 | 실패 작업이 다음 회차에 재시도될 때까지의 최소 간격 |
 
 공식 PDF·DOCX·ZIP을 직접 확보한 경우 데이터 폴더의 `drop/`에 넣고 옆에 `파일명.확장자.json`을 둡니다. 예를 들어 `report.pdf.json`은 `{"documentId":"itu-r-m2576","editionKey":"R-REP-M.2576-2026"}`입니다. 서버가 이미 파악한 공식 판이어야 합니다. 수집기는 해당 판의 공식 URL에서 받은 원본과 로컬 바이트가 일치하는지 확인합니다. 공식 원본과 취득 기록을 저장하면 일치하는 파일과 메타데이터를 `archive/`에 보관합니다. 미확인 파일은 인박스에 남습니다.

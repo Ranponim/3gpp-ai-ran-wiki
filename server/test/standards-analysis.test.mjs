@@ -232,10 +232,19 @@ test('sends a server-configured structured request and rejects unsafe provider r
     assert.equal(request.response_format.json_schema.schema.additionalProperties, false);
     assert.equal(JSON.parse(request.messages[1].content).sections[0].text, mobility);
     assert.equal(request.max_completion_tokens, 64);
+    assert.equal('reasoning_effort' in request, false);
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"concepts":[],"requirements":[]}' } }] });
   }, maxOutputTokens: 64 });
   const sections = [{ documentId: terminal.documentId, revisionId: terminal.revisionId, sectionId: 'clause-1', start: 0, text: mobility }];
   assert.deepEqual(await model.extract({ task: 'knowledge', sections, candidates: [] }), { concepts: [], requirements: [] });
+  const reasoned = createStandardsModel({
+    env: { ...env, WIKI_LLM_REASONING_EFFORT: 'none' },
+    fetch: async (_url, options) => {
+      assert.equal(JSON.parse(options.body).reasoning_effort, 'none');
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"concepts":[],"requirements":[]}' } }] });
+    },
+  });
+  assert.deepEqual(await reasoned.extract({ task: 'knowledge', sections, candidates: [] }), { concepts: [], requirements: [] });
   const fail = createStandardsModel({ env, fetch: async () => Response.json({
     choices: [{ finish_reason: 'length', message: { content: '{"concepts":[],"requirements":[]}' } }],
   }) });

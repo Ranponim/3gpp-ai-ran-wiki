@@ -4,16 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n \"API,WEB\" -c \"cyan,blue\" \"node server/index.mjs\" \"vite\"",
+    "dev": "concurrently -k -n \"API,WEB\" -c \"cyan,blue\" \"node --env-file-if-exists=.env server/index.mjs\" \"vite\"",
     "dev:web": "vite",
-    "dev:api": "node server/index.mjs",
+    "dev:api": "node --env-file-if-exists=.env server/index.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "start": "node server/index.mjs",
+    "start": "node --env-file-if-exists=.env server/index.mjs",
     "seed:wiki": "node server/seed-wiki.mjs",
     "test": "node --test server/test/*.test.mjs",
     "typecheck": "tsc --noEmit",
-    "wiki:collect": "node server/standards/run.mjs"
+    "wiki:collect": "node --env-file-if-exists=.env server/standards/run.mjs"
   },
   "dependencies": {
     "adm-zip": "^0.5.16",

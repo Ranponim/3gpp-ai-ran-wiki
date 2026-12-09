@@ -83,6 +83,7 @@ test('explicit RAN configuration admits official protocol titles from NR and NG 
   };
   const options = { store, fetchPage: fixtureFetch, budget: { ...instantBudget, maxCandidates: 0 } };
   assert.deepEqual(collectionConfig({}).enabledTracks, ['6g']);
+  assert.equal(collectionConfig({ WIKI_LLM_TIMEOUT_MS: '90000' }).analysis.timeoutMs, 90_000);
   await collectEditions({ ...options, enabledTracks: collectionConfig({}).enabledTracks });
   assert.equal(store.getCandidate('ts-38-321'), null);
   const { enabledTracks } = collectionConfig({ WIKI_ENABLE_RAN: '1' });

@@ -28,7 +28,10 @@ export function collectionConfig(env = process.env) {
       hostIntervalMs: integer(env, 'WIKI_HOST_INTERVAL_MS', 350),
     },
     download: { hostIntervalMs: integer(env, 'WIKI_HOST_INTERVAL_MS', 350) },
-    analysis: { maxRequests: integer(env, 'WIKI_MODEL_REQUESTS_PER_JOB', 128) },
+    analysis: {
+      maxRequests: integer(env, 'WIKI_MODEL_REQUESTS_PER_JOB', 128),
+      timeoutMs: integer(env, 'WIKI_LLM_TIMEOUT_MS', 45_000, 1),
+    },
   };
 }
 
