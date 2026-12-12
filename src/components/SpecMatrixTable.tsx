@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink, FileText, Search } from 'lucide-react';
-import { CATEGORY_META } from '../data/seedCatalog';
+import { CATEGORY_META } from '../data/catalogLabels';
 import type { SpecCategory, SpecDocument } from '../types/spec';
+
+function releasesFor(spec: SpecDocument) {
+  if (spec.body !== '3GPP') return [];
+  if (spec.edition) return [spec.edition.releaseKey];
+  return [...spec.release.matchAll(/Rel-(\d+)/g)].map((match) => match[1]);
+}
 
 export interface SpecMatrixTableProps {
   readonly specs: SpecDocument[];
@@ -17,8 +23,11 @@ export const SpecMatrixTable: React.FC<SpecMatrixTableProps> = ({
   onOpenReader,
 }) => {
   const [activeCategory, setActiveCategory] = useState<'all' | SpecCategory>('all');
-  const [releaseFilter, setReleaseFilter] = useState<'all' | 'Rel-18' | 'Rel-19' | 'Rel-20' | 'ITU'>('all');
+  const [releaseFilter, setReleaseFilter] = useState('all');
+
   const [localQuery, setLocalQuery] = useState('');
+
+  const releases = [...new Set(specs.flatMap(releasesFor))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
   const filteredSpecs = useMemo(() => {
     const q = localQuery.trim().toLowerCase();
@@ -27,7 +36,7 @@ export const SpecMatrixTable: React.FC<SpecMatrixTableProps> = ({
       if (releaseFilter === 'ITU') {
         if (spec.body === '3GPP') return false;
       } else if (releaseFilter !== 'all') {
-        if (!spec.release.includes(releaseFilter)) return false;
+        if (!releasesFor(spec).includes(releaseFilter)) return false;
       }
       if (q) {
         const hay = `${spec.code} ${spec.shortTitle} ${spec.officialTitle} ${spec.workingGroup} ${spec.subCategory}`.toLowerCase();
@@ -40,10 +49,16 @@ export const SpecMatrixTable: React.FC<SpecMatrixTableProps> = ({
   const statusBadgeStyle = (status: SpecDocument['status']) => {
     switch (status) {
       case 'Draft':
+      case 'Under Study':
+      case 'Study Report':
         return 'border-[#ffb960]/35 bg-[#ffb960]/10 text-[#ffb960]';
       case 'Withdrawn':
+      case 'Superseded':
         return 'border-[#ffb4ab]/35 bg-[#93000a]/30 text-[#ffb4ab]';
       case 'Active':
+      case 'Approved':
+      case 'In Force':
+      case 'Published':
       case 'Ingested':
         return 'border-[#5b8def]/40 bg-[#5b8def]/12 text-[#aec6ff]';
       default:
@@ -59,9 +74,7 @@ export const SpecMatrixTable: React.FC<SpecMatrixTableProps> = ({
             <h2 className="font-display text-lg font-medium tracking-tight text-[#e1e2eb]">
               표준 규격 전체 인덱스 ({filteredSpecs.length} / {specs.length})
             </h2>
-            <p className="mt-0.5 text-xs text-[#8d909e]">
-              3GPP Portal (2026-09-28) AI/ML · AIML 합집합 TR 25종, TS 5종, NWDAF 6종 및 ITU-R 7종 · ITU-T 2종 전수 수록
-            </p>
+
           </div>
 
           <div className="relative w-full sm:w-64">
@@ -108,7 +121,7 @@ export const SpecMatrixTable: React.FC<SpecMatrixTableProps> = ({
           <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[#8d909e]">
             Release:
           </span>
-          {(['all', 'Rel-18', 'Rel-19', 'Rel-20', 'ITU'] as const).map((rel) => (
+          {['all', ...releases, 'ITU'].map((rel) => (
             <button
               key={rel}
               type="button"
@@ -119,7 +132,7 @@ export const SpecMatrixTable: React.FC<SpecMatrixTableProps> = ({
                   : 'text-[#8d909e] hover:bg-white/5 hover:text-[#c3c6d4]'
               }`}
             >
-              {rel === 'all' ? 'All' : rel}
+              {rel === 'all' ? 'All' : rel === 'ITU' ? rel : 'Rel-' + rel}
             </button>
           ))}
         </div>

@@ -39,6 +39,8 @@ export const CommandSearchModal: React.FC<CommandSearchModalProps> = ({
           s.shortTitle,
           s.officialTitle,
           s.release,
+          s.edition?.version,
+          s.edition?.ranLayers?.join(' '),
           s.workingGroup,
           s.summary,
           ...s.clauses.map((c) => `${c.section} ${c.title} ${c.summary}`),
@@ -68,6 +70,7 @@ export const CommandSearchModal: React.FC<CommandSearchModalProps> = ({
           <Search className="h-4 w-4 text-[#8d909e]" />
           <input
             autoFocus
+            aria-label="검색어"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="규격 번호 (38.843, M.2160, Y.3172), 키워드(LCM, VFL, LTM), 작업반(RAN1, SA3) 검색..."

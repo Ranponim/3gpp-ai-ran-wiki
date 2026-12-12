@@ -4,23 +4,28 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n \"API,WEB\" -c \"cyan,blue\" \"node server/index.mjs\" \"vite\"",
+    "dev": "concurrently -k -n \"API,WEB\" -c \"cyan,blue\" \"node --env-file-if-exists=.env server/index.mjs\" \"vite\"",
     "dev:web": "vite",
-    "dev:api": "node server/index.mjs",
+    "dev:api": "node --env-file-if-exists=.env server/index.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "start": "node server/index.mjs",
+    "start": "node --env-file-if-exists=.env server/index.mjs",
     "seed:wiki": "node server/seed-wiki.mjs",
-    "typecheck": "tsc --noEmit"
+    "test": "node --test server/test/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "wiki:collect": "node --env-file-if-exists=.env server/standards/run.mjs"
   },
   "dependencies": {
     "adm-zip": "^0.5.16",
     "express": "^4.21.2",
     "lucide-react": "^0.475.0",
     "multer": "^1.4.5-lts.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "three": "^0.173.0"
+    "saxes": "^6.0.0",
+    "three": "^0.173.0",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.9",
@@ -34,5 +39,8 @@
     "tailwindcss": "^4.0.9",
     "typescript": "^5.7.3",
     "vite": "^6.1.0"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

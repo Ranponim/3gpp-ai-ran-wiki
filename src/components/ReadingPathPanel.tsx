@@ -7,7 +7,7 @@ export interface ReadingPathPanelProps {
   readonly selectedSpecId: string;
   readonly onSelectSpec: (id: string) => void;
   readonly onOpenReader: (id: string) => void;
-  readonly onToggleCompleted: (id: string) => void;
+  readonly onToggleCompleted?: (id: string) => void;
 }
 
 export const ReadingPathPanel: React.FC<ReadingPathPanelProps> = ({
@@ -55,7 +55,9 @@ export const ReadingPathPanel: React.FC<ReadingPathPanelProps> = ({
                 <button
                   type="button"
                   aria-label={`${spec.code} 학습 완료 토글`}
-                  onClick={() => onToggleCompleted(spec.id)}
+                  disabled={!onToggleCompleted}
+                  aria-pressed={Boolean(spec.completed)}
+                  onClick={() => onToggleCompleted?.(spec.id)}
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
                     spec.completed
                       ? 'border-[#5b8def] bg-[#5b8def] text-[#0b0e14]'

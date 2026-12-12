@@ -1,14 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ArrowUpRight, Compass, Pause, Play, RotateCcw } from 'lucide-react';
-import { STRATUM_META } from '../data/seedCatalog';
-import type { SpecDocument, StratumLayer } from '../types/spec';
+import { STRATUM_META } from '../data/catalogLabels';
+import type { GraphRelationship, SpecDocument, StratumLayer } from '../types/spec';
+
+import { linkClass, relationshipLabels, type ReaderTarget } from './PublishedEdition';
+import type { ReaderTab } from './DocumentReader';
 
 export interface Topology3DProps {
   readonly specs: SpecDocument[];
+  readonly relationships: GraphRelationship[];
   readonly selectedSpecId: string;
   readonly onSelectSpec: (id: string) => void;
-  readonly onOpenReader: (id: string) => void;
+  readonly onOpenReader: (id: string, tab?: ReaderTab, target?: ReaderTarget) => void;
 }
 
 interface NodePosition {
@@ -19,6 +23,7 @@ interface NodePosition {
 
 export const Topology3D: React.FC<Topology3DProps> = ({
   specs,
+  relationships,
   selectedSpecId,
   onSelectSpec,
   onOpenReader,
@@ -42,6 +47,22 @@ export const Topology3D: React.FC<Topology3DProps> = ({
     () => specs.find((s) => s.id === selectedSpecId) || specs[0],
     [specs, selectedSpecId]
   );
+
+  const selectedEdges = useMemo(() => relationships.filter(({ sourceDocumentId, targetDocumentId }) =>
+    sourceDocumentId === selectedSpec?.id || targetDocumentId === selectedSpec?.id), [relationships, selectedSpec?.id]);
+  const openEdge = React.useCallback((edge: GraphRelationship) => onOpenReader(edge.sourceDocumentId, 'source', {
+    revisionId: edge.sourceRevisionId,
+    sectionId: edge.sourceSectionId,
+    range: edge.sourceRange,
+    counterpart: {
+      documentId: edge.targetDocumentId,
+      revisionId: edge.targetRevisionId,
+      sectionId: edge.targetSectionId ?? undefined,
+      range: edge.targetRange ?? undefined,
+      type: edge.type,
+      inferred: edge.inferred,
+    },
+  }), [onOpenReader]);
 
   // Compute deterministic 3D coordinates per stratum
   const nodePositions = useMemo<NodePosition[]>(() => {
@@ -157,20 +178,33 @@ export const Topology3D: React.FC<Topology3DProps> = ({
       selectedSpec.upstream.forEach((id) => neighborIds.add(id));
       selectedSpec.downstream.forEach((id) => neighborIds.add(id));
       selectedSpec.related.forEach((id) => neighborIds.add(id));
+      for (const edge of selectedEdges) {
+        neighborIds.add(edge.sourceDocumentId);
+        neighborIds.add(edge.targetDocumentId);
+      }
+    }
+
+    const relationshipLines: THREE.Line[] = [];
+    const outgoingEdges = new Map<string, GraphRelationship[]>();
+    for (const edge of relationships) {
+      const edges = outgoingEdges.get(edge.sourceDocumentId) ?? [];
+      edges.push(edge);
+      outgoingEdges.set(edge.sourceDocumentId, edges);
     }
 
     // Dependency arcs
     const drawnEdges = new Set<string>();
     for (const node of nodePositions) {
       const targets = [
-        ...node.spec.downstream.map((id) => ({ id, kind: 'downstream' as const })),
-        ...node.spec.related.map((id) => ({ id, kind: 'related' as const })),
+        ...(outgoingEdges.get(node.spec.id) ?? []).map((edge) => ({ id: edge.targetDocumentId, kind: edge.type, edge })),
+        ...node.spec.downstream.map((id) => ({ id, kind: 'downstream', edge: undefined })),
+        ...node.spec.related.map((id) => ({ id, kind: 'related', edge: undefined })),
       ];
 
       for (const t of targets) {
         const targetNode = posMap.get(t.id);
         if (!targetNode) continue;
-        const edgeKey = [node.spec.id, t.id].sort().join('--');
+        const edgeKey = t.edge ? JSON.stringify([node.spec.id, t.id, t.kind]) : JSON.stringify([node.spec.id, t.id].sort());
         if (drawnEdges.has(edgeKey)) continue;
         drawnEdges.add(edgeKey);
 
@@ -192,7 +226,7 @@ export const Topology3D: React.FC<Topology3DProps> = ({
         const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
 
         const lineColor = isHighlighted
-          ? t.kind === 'downstream'
+          ? t.kind === 'downstream' || t.edge?.inferred
             ? 0x5b8def
             : 0xffb960
           : 0x424752;
@@ -202,7 +236,12 @@ export const Topology3D: React.FC<Topology3DProps> = ({
           transparent: true,
           opacity: isHighlighted ? 0.9 : matchesStratum ? 0.22 : 0.05,
         });
-        rootGroup.add(new THREE.Line(lineGeo, lineMat));
+        const line = new THREE.Line(lineGeo, lineMat);
+        if (t.edge && matchesStratum) {
+          line.userData.edge = t.edge;
+          relationshipLines.push(line);
+        }
+        rootGroup.add(line);
       }
     }
 
@@ -257,6 +296,7 @@ export const Topology3D: React.FC<Topology3DProps> = ({
 
     // Interaction state
     const raycaster = new THREE.Raycaster();
+    raycaster.params.Line = { threshold: 0.09 };
     const pointer = new THREE.Vector2();
     let isDragging = false;
     let dragDistance = 0;
@@ -296,7 +336,7 @@ export const Topology3D: React.FC<Topology3DProps> = ({
           y: e.clientY - rect.top,
         });
       } else {
-        renderer.domElement.style.cursor = isDragging ? 'grabbing' : 'grab';
+        renderer.domElement.style.cursor = isDragging ? 'grabbing' : raycaster.intersectObjects(relationshipLines).length ? 'pointer' : 'grab';
         setHoveredSpec(null);
       }
     };
@@ -311,6 +351,9 @@ export const Topology3D: React.FC<Topology3DProps> = ({
         if (hits.length > 0) {
           const spec = hits[0].object.userData.spec as SpecDocument;
           onSelectSpec(spec.id);
+        } else {
+          const hit = raycaster.intersectObjects(relationshipLines)[0];
+          if (hit) openEdge(hit.object.userData.edge as GraphRelationship);
         }
       }
       isDragging = false;
@@ -361,7 +404,7 @@ export const Topology3D: React.FC<Topology3DProps> = ({
       sphereGeo.dispose();
       renderer.dispose();
     };
-  }, [activeStratum, autoRotate, nodePositions, onSelectSpec, selectedSpec, selectedSpecId]);
+  }, [activeStratum, autoRotate, nodePositions, onSelectSpec, openEdge, relationships, selectedEdges, selectedSpec, selectedSpecId]);
 
   return (
     <section className="flex flex-col rounded-xl border border-white/8 bg-[#151a22] p-5">
@@ -374,7 +417,7 @@ export const Topology3D: React.FC<Topology3DProps> = ({
             </h2>
           </div>
           <p className="mt-1 text-xs text-[#8d909e]">
-            5개 표준 계층(ITU-R → ITU-T → 3GPP Core → AI-RAN → NWDAF/보안) 간 상·하위 의존성 공간 맵
+            7개 표준 계층(ITU-R → ITU-T → 3GPP Core → 6G → AI-RAN → RAN → NWDAF/보안) 간 상·하위 의존성 공간 맵
           </p>
         </div>
 
@@ -516,7 +559,7 @@ export const Topology3D: React.FC<Topology3DProps> = ({
                 {selectedSpec.workingGroup}
               </span>
               <span className="font-mono text-[10px] text-[#8d909e]">
-                연관 {selectedSpec.upstream.length + selectedSpec.downstream.length + selectedSpec.related.length}건
+                공식 관계 {selectedEdges.length}건
               </span>
             </div>
             <p className="mt-1.5 truncate text-sm font-medium text-[#e1e2eb]">
@@ -538,6 +581,22 @@ export const Topology3D: React.FC<Topology3DProps> = ({
             </button>
           </div>
         </div>
+      )}
+      {!!selectedEdges.length && (
+        <ul aria-label="발행된 관계 근거" className="mt-3 space-y-2 rounded-lg border border-white/10 p-3">
+          {selectedEdges.map((edge, index) => {
+            const source = specs.find(({ id }) => id === edge.sourceDocumentId);
+            const target = specs.find(({ id }) => id === edge.targetDocumentId);
+            return (
+              <li key={index} className="flex flex-wrap items-center gap-x-2 text-xs">
+                <button type="button" onClick={() => openEdge(edge)} className={linkClass}>
+                  {source?.code ?? edge.sourceDocumentId} → {target?.code ?? edge.targetDocumentId} · {relationshipLabels[edge.type]} · § {edge.sourceSectionId}
+                </button>
+                {edge.inferred && <span className="text-[#ffb960]">추론</span>}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );

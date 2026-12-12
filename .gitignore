@@ -8,3 +8,5 @@ wiki/raw/*
 !wiki/raw/.gitkeep
 wiki/drop/*
 !wiki/drop/README.md
+wiki/standards.sqlite
+wiki/standards.sqlite-*
